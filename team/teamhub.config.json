@@ -413,8 +413,8 @@
     ]
   },
   "hosting": {
-    "provider": null,
-    "url": null,
+    "provider": "cloudflare",
+    "url": "https://teamhub-ftc.clbsh7.workers.dev",
     "basePath": "/"
   },
   "supabase": {
