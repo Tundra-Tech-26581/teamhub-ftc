@@ -1,0 +1,428 @@
+{
+  "configVersion": 1,
+  "program": {
+    "name": "Upstream Robotics",
+    "logo": "branding/program.webp?v=mxgqj71a",
+    "multiTeam": false
+  },
+  "teams": [
+    {
+      "id": "64743b88-dbb9-44df-a270-aa70423dfd52",
+      "number": 26581,
+      "name": "Tundra Tech",
+      "shortCode": "A",
+      "color": "#528688",
+      "logo": "branding/team-a.webp?v=mxgqk1s1",
+      "logoDark": null,
+      "school": "Home School",
+      "city": "Glennallen, AK"
+    }
+  ],
+  "theme": {
+    "accent": "#051AD4",
+    "secondary": null,
+    "corners": "soft",
+    "defaultMode": "system"
+  },
+  "season": "2026–27",
+  "modules": {
+    "announcements": {
+      "state": "active",
+      "settings": {}
+    },
+    "attendance": {
+      "state": "active",
+      "settings": {
+        "trackHours": true,
+        "selfCheckIn": true,
+        "codeRotateSeconds": 30,
+        "includeMentors": false
+      }
+    },
+    "batteries": {
+      "state": "active",
+      "settings": {}
+    },
+    "calendar": {
+      "state": "active",
+      "settings": {}
+    },
+    "checklists": {
+      "state": "active",
+      "settings": {}
+    },
+    "code-hub": {
+      "state": "active",
+      "settings": {}
+    },
+    "competition-day": {
+      "state": "active",
+      "settings": {}
+    },
+    "driver-practice": {
+      "state": "active",
+      "settings": {}
+    },
+    "events": {
+      "state": "active",
+      "settings": {}
+    },
+    "inventory": {
+      "state": "active",
+      "settings": {}
+    },
+    "judging": {
+      "state": "active",
+      "settings": {}
+    },
+    "manufacture": {
+      "state": "active",
+      "settings": {
+        "methods": [
+          {
+            "id": "fdm",
+            "name": "FDM 3D printing",
+            "positions": [
+              "pos_3d_print_farm_manager"
+            ]
+          }
+        ],
+        "autoDeleteDays": 14,
+        "maxFileMB": 25
+      }
+    },
+    "media": {
+      "state": "active",
+      "settings": {
+        "membersCanUpload": true,
+        "maxPhotosPerAlbum": 50
+      }
+    },
+    "merch": {
+      "state": "active",
+      "settings": {}
+    },
+    "notebook": {
+      "state": "active",
+      "settings": {}
+    },
+    "outreach": {
+      "state": "active",
+      "settings": {}
+    },
+    "paperwork": {
+      "state": "active",
+      "settings": {}
+    },
+    "polls": {
+      "state": "active",
+      "settings": {}
+    },
+    "purchases": {
+      "state": "active",
+      "settings": {}
+    },
+    "repairs": {
+      "state": "active",
+      "settings": {}
+    },
+    "rules": {
+      "state": "active",
+      "settings": {}
+    },
+    "scouting": {
+      "state": "active",
+      "settings": {}
+    },
+    "signups": {
+      "state": "active",
+      "settings": {}
+    },
+    "skills": {
+      "state": "active",
+      "settings": {}
+    },
+    "social": {
+      "state": "active",
+      "settings": {}
+    },
+    "sponsors": {
+      "state": "active",
+      "settings": {}
+    },
+    "tasks": {
+      "state": "active",
+      "settings": {}
+    }
+  },
+  "subteams": [
+    {
+      "id": "build",
+      "name": "Build"
+    },
+    {
+      "id": "programming",
+      "name": "Programming"
+    },
+    {
+      "id": "cad",
+      "name": "CAD"
+    },
+    {
+      "id": "outreach",
+      "name": "Outreach"
+    }
+  ],
+  "positions": [
+    {
+      "id": "pos_lead_programmer",
+      "name": "Lead Programmer",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_drive_coach",
+      "name": "Drive Coach",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_driver_1",
+      "name": "Driver 1",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_driver_2",
+      "name": "Driver 2",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_safety_captain",
+      "name": "Safety Captain",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_inventory_manager",
+      "name": "Inventory Manager",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_3d_print_farm_manager",
+      "name": "3D Print Farm Manager",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_cnc_operator",
+      "name": "CNC Operator",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_media_lead",
+      "name": "Media Lead",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_outreach_lead",
+      "name": "Outreach Lead",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    },
+    {
+      "id": "pos_scouting_lead",
+      "name": "Scouting Lead",
+      "teamId": null,
+      "perTeam": false,
+      "grantsPermissions": true
+    }
+  ],
+  "profileFields": [
+    {
+      "id": "grade",
+      "label": "Grade",
+      "type": "select",
+      "options": [
+        "9",
+        "10",
+        "11",
+        "12"
+      ],
+      "private": false,
+      "askTypes": [
+        "member",
+        "captain"
+      ]
+    },
+    {
+      "id": "subteam",
+      "label": "Subteam",
+      "type": "multiselect",
+      "options": [
+        "Build",
+        "Programming",
+        "CAD",
+        "Outreach"
+      ],
+      "private": false,
+      "askTypes": [
+        "member",
+        "captain"
+      ]
+    },
+    {
+      "id": "shirt_size",
+      "label": "Shirt size",
+      "type": "select",
+      "options": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL",
+        "XXL"
+      ],
+      "private": false,
+      "visibility": "leaders",
+      "askTypes": [
+        "member",
+        "captain"
+      ]
+    },
+    {
+      "id": "dietary",
+      "label": "Dietary needs",
+      "type": "text",
+      "options": [],
+      "private": false,
+      "visibility": "leaders"
+    },
+    {
+      "id": "emergency_contact",
+      "label": "Emergency contact",
+      "type": "text",
+      "options": [],
+      "private": true,
+      "visibility": "mentors",
+      "askTypes": [
+        "member",
+        "captain"
+      ]
+    }
+  ],
+  "permissions": {},
+  "home": {
+    "defaults": {
+      "member": [
+        "core:profile-setup",
+        "core:team",
+        "core:links",
+        "core:activity",
+        "announcements:unread",
+        "attendance:my-attendance",
+        "calendar:up-next",
+        "paperwork:owed",
+        "polls:open",
+        "signups:mine",
+        "skills:next",
+        "tasks:my-tasks",
+        "batteries:needs-charge",
+        "manufacture:my-parts",
+        "competition-day:next-match",
+        "events:next-event",
+        "media:latest",
+        "merch:open",
+        "outreach:season"
+      ],
+      "captain": [
+        "core:approvals",
+        "core:profile-setup",
+        "core:team",
+        "core:links",
+        "core:activity",
+        "announcements:unread",
+        "attendance:take-today",
+        "attendance:my-attendance",
+        "calendar:up-next",
+        "paperwork:owed",
+        "polls:open",
+        "signups:mine",
+        "tasks:my-tasks",
+        "batteries:needs-charge",
+        "inventory:low",
+        "manufacture:queue",
+        "notebook:recent",
+        "competition-day:next-match",
+        "events:next-event",
+        "media:latest",
+        "merch:open",
+        "outreach:season",
+        "social:queue",
+        "sponsors:followups"
+      ],
+      "mentor": [
+        "core:approvals",
+        "core:profile-setup",
+        "core:team",
+        "core:links",
+        "core:activity",
+        "announcements:unread",
+        "attendance:take-today",
+        "calendar:up-next",
+        "paperwork:owed",
+        "polls:open",
+        "signups:mine",
+        "tasks:my-tasks",
+        "batteries:needs-charge",
+        "inventory:low",
+        "manufacture:queue",
+        "notebook:recent",
+        "purchases:to-order",
+        "competition-day:next-match",
+        "events:next-event",
+        "media:latest",
+        "merch:open",
+        "outreach:season",
+        "outreach:approve",
+        "social:queue",
+        "sponsors:followups"
+      ]
+    }
+  },
+  "nav": {
+    "order": []
+  },
+  "join": {
+    "allowedEmailDomains": [
+      "crsd.us"
+    ]
+  },
+  "hosting": {
+    "provider": null,
+    "url": null,
+    "basePath": "/"
+  },
+  "supabase": {
+    "url": "https://ezkhvbtzaosqpfbnzdcn.supabase.co",
+    "anonKey": "sb_publishable_W71e40bGhX2slP5EdKxkjA_jEuo-xkg",
+    "projectRef": "ezkhvbtzaosqpfbnzdcn"
+  },
+  "features": {
+    "email": false
+  }
+}
