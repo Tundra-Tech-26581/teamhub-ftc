@@ -414,7 +414,7 @@
   },
   "hosting": {
     "provider": "cloudflare",
-    "url": "https://teamhub-ftc.clbsh7.workers.dev",
+    "url": "https://hub.tundratech-ftc.org",
     "basePath": "/"
   },
   "supabase": {
