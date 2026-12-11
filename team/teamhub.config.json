@@ -3,7 +3,7 @@
   "program": {
     "name": "Upstream Robotics",
     "logo": "branding/program.webp?v=mxgqj71a",
-    "multiTeam": false
+    "multiTeam": true
   },
   "teams": [
     {
@@ -16,6 +16,17 @@
       "logoDark": null,
       "school": "Home School",
       "city": "Glennallen, AK"
+    },
+    {
+      "id": "9439742c-288e-4cd6-82f2-5cba0b7d9fc7",
+      "number": 32062,
+      "name": "Circat Breakers",
+      "shortCode": "B",
+      "color": "#E11D48",
+      "logo": null,
+      "logoDark": null,
+      "school": "Kenny Lake School",
+      "city": "Copper Center, AK"
     }
   ],
   "theme": {
@@ -46,6 +57,13 @@
     "calendar": {
       "state": "active",
       "settings": {}
+    },
+    "chat": {
+      "state": "active",
+      "settings": {
+        "maxPerMinute": 12,
+        "blockRepeats": true
+      }
     },
     "checklists": {
       "state": "active",
@@ -119,6 +137,10 @@
       "settings": {}
     },
     "purchases": {
+      "state": "active",
+      "settings": {}
+    },
+    "push": {
       "state": "active",
       "settings": {}
     },
