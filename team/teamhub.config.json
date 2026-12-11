@@ -61,7 +61,7 @@
     "chat": {
       "state": "active",
       "settings": {
-        "maxPerMinute": 12,
+        "maxPerMinute": 11,
         "blockRepeats": true
       }
     },
