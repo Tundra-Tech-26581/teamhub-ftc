@@ -62,7 +62,8 @@
       "state": "active",
       "settings": {
         "maxPerMinute": 10,
-        "blockRepeats": true
+        "blockRepeats": true,
+        "voiceAdultRule": "off"
       }
     },
     "checklists": {
