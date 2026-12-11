@@ -130,4 +130,4 @@ export const allCorePermissions: PermissionDefs = { ...corePermissions, ...coreL
 /** Edge functions every install gets (spec §3.4). */
 export const CORE_FUNCTIONS = ['admin-reset-link', 'admin-delete-user', 'cleanup'] as const;
 /** Functions that must be callable without a user JWT. */
-export const PUBLIC_FUNCTIONS = ['cleanup', 'ical', 'push'];
+export const PUBLIC_FUNCTIONS = ['cleanup', 'ical', 'push', 'voice'];

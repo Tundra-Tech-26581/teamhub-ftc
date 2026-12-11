@@ -898,3 +898,97 @@ describe('chat: no notifications for the channel you are looking at', () => {
     expect(await db.denied(null, `select chat_set_viewing($1)`, [news])).toBe(true);
   });
 });
+
+describe('chat voice channels', () => {
+  let db: TestDb;
+  let captain: string, member: string, mentor: string, memberB: string;
+  let voice: string, voiceB: string;
+
+  beforeAll(async () => {
+    db = await createTestDb();
+    await db.applyConfig(withModules(['chat']), true);
+    captain = await db.user('Captain', { [TEAM_A]: 'captain' });
+    member = await db.user('Member', { [TEAM_A]: 'member' });
+    mentor = await db.user('Mentor', { [TEAM_A]: 'mentor' });
+    memberB = await db.user('Member B', { [TEAM_B]: 'member' });
+    [{ id: voice }] = await db.as(
+      captain,
+      `insert into chat_channels (team_id, name, kind, created_by) values ($1, 'build-room', 'voice', $2) returning id`,
+      [TEAM_A, captain],
+    );
+    [{ id: voiceB }] = await db.admin(
+      `insert into chat_channels (team_id, name, kind) values ($1, 'b-room', 'voice') returning id`,
+      [TEAM_B],
+    );
+  });
+
+  const ticket = async (user: string, channel: string) =>
+    (await db.as(user, `select chat_voice_ticket($1) as t`, [channel]))[0].t;
+
+  it('managers make voice channels; they take no messages and can’t turn into text channels', async () => {
+    expect(
+      await db.denied(member, `insert into chat_messages (channel_id, author, body) values ($1, $2, 'hi')`, [
+        voice,
+        member,
+      ]),
+    ).toBe(true);
+    await expect(
+      db.as(captain, `update chat_channels set kind = 'text' where id = $1`, [voice]),
+    ).rejects.toThrow(/switch between text and voice/);
+    const [{ kind }] = await db.as(member, `select kind from chat_channels where name = 'general'`);
+    expect(kind).toBe('text');
+  });
+
+  it('gives a join ticket to people who can post in the team, marking mentors as adults', async () => {
+    const t = await ticket(member, voice);
+    expect(t).toMatchObject({
+      room: `teamhub-voice-${voice}`,
+      user: member,
+      adult: false,
+      rule: 'no_one_on_one',
+    });
+    expect((await ticket(mentor, voice)).adult).toBe(true);
+    await expect(ticket(memberB, voice)).rejects.toThrow(/isn.t for your team/);
+    await expect(ticket(member, voiceB)).rejects.toThrow(/isn.t for your team/);
+    expect(await db.denied(null, `select chat_voice_ticket($1)`, [voice])).toBe(true);
+  });
+
+  it('muted people and archived rooms get no ticket; text channels are not rooms', async () => {
+    await db.as(mentor, `select chat_mute($1, $2, 10, 'cool off')`, [member, TEAM_A]);
+    await expect(ticket(member, voice)).rejects.toThrow(/muted/);
+    await db.admin(`delete from chat_mutes`);
+    const [{ id: general }] = await db.admin(`select id from chat_channels where name = 'general'`);
+    await expect(ticket(member, general)).rejects.toThrow(/doesn.t exist/);
+    await db.as(captain, `update chat_channels set archived = true where id = $1`, [voice]);
+    await expect(ticket(member, voice)).rejects.toThrow(/archived/);
+    await db.as(captain, `update chat_channels set archived = false where id = $1`, [voice]);
+  });
+
+  it('who is in a call and the call record are visible to the team only, and written only by the server', async () => {
+    await db.admin(`insert into chat_voice_presence (channel_id, user_id, team_id) values ($1, $2, $3)`, [
+      voice,
+      member,
+      TEAM_A,
+    ]);
+    await db.admin(
+      `insert into chat_voice_log (channel_id, team_id, user_id, action) values ($1, $2, $3, 'joined')`,
+      [voice, TEAM_A, member],
+    );
+    expect(await db.as(mentor, `select user_id from chat_voice_presence`)).toEqual([{ user_id: member }]);
+    expect((await db.as(captain, `select action from chat_voice_log`)).map((r) => r.action)).toEqual([
+      'joined',
+    ]);
+    expect(await db.as(memberB, `select * from chat_voice_presence`)).toEqual([]);
+    expect(await db.as(memberB, `select * from chat_voice_log`)).toEqual([]);
+    expect(
+      await db.denied(
+        member,
+        `insert into chat_voice_presence (channel_id, user_id, team_id) values ($1, $2, $3)`,
+        [voice, captain, TEAM_A],
+      ),
+    ).toBe(true);
+    expect(await db.denied(mentor, `delete from chat_voice_log returning id`)).toBe(true);
+    expect(await db.denied(member, `select chat_is_adult($1)`, [mentor])).toBe(false);
+    expect(await db.denied(null, `select chat_is_adult($1)`, [mentor])).toBe(true);
+  });
+});

@@ -6,6 +6,8 @@ export interface Channel {
   name: string;
   description: string;
   post_mode: 'everyone' | 'moderators';
+  /** Text channels hold messages; voice channels are calls (LiveKit). */
+  kind: 'text' | 'voice';
   /** Who gets notified when someone hasn't chosen for themselves. */
   notify_default: NotifyLevel;
   archived: boolean;
@@ -247,3 +249,37 @@ export function saveDraft(channelId: string, draft: Draft | null) {
   } catch {}
 }
 export const hasDraft = (channelId: string) => !!loadDraft(channelId);
+
+/** Who is in each voice call right now (written by the voice server function from LiveKit's reports). */
+export interface VoicePresence {
+  channel_id: string;
+  user_id: string;
+  team_id: string | null;
+  joined_at: string;
+  camera: boolean;
+  screen: boolean;
+}
+export function useVoicePresence() {
+  return useRows<VoicePresence>(['chat', 'voice-presence'], (sb) =>
+    sb.from('chat_voice_presence').select('*').order('joined_at'),
+  );
+}
+
+export interface VoiceLogRow {
+  id: number;
+  channel_id: string;
+  user_id: string | null;
+  action: 'joined' | 'left' | 'removed' | 'ended';
+  detail: string;
+  at: string;
+}
+export function useVoiceLog(channelId: string) {
+  return useRows<VoiceLogRow>(['chat', 'voice-log', channelId], (sb) =>
+    sb
+      .from('chat_voice_log')
+      .select('*')
+      .eq('channel_id', channelId)
+      .order('at', { ascending: false })
+      .limit(30),
+  );
+}

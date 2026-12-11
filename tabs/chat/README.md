@@ -39,6 +39,38 @@ Upstream TeamHub has no chat on purpose. This tab keeps the reasons for that rul
 - Phones and tablets: press and hold a message for reactions and actions (reply, edit, copy, pin, report, delete),
   swipe right to reply, and press and hold a reaction to see who reacted.
 
+## Voice and video channels
+
+Drop-in calls like Discord's voice channels: pick **Voice & video** when creating a channel. Anyone who can see the
+channel sees who's in the call (under its name in the channel list, and in the Overview) and can join with their
+microphone, camera, or both, and share their screen on a computer. While you're in a call, a small bar in the corner
+of every page keeps you connected as you use the rest of the hub. Calls are not recorded.
+
+**Youth protection.** Calls happen only in shared channels the whole team can see and join, mentors included. Every
+join and leave is kept in the channel's **Recent activity**. With the **Voice calls** setting on
+`no_one_on_one` (the default), nobody can join a call that would leave one mentor alone with one student, someone is
+removed if two people join at the same moment and that happens, and a call left like that by everyone else leaving
+ends. A call also shows a warning while only one mentor is in it with students, because FIRST asks for two adults
+whenever adults and students meet online. "Mentor" means an active mentor membership on any team.
+
+**How it works.** Calls run on [LiveKit Cloud](https://livekit.io). The `voice` server function
+(`database/functions/voice/`) checks your sign-in and the rule, then gives you a pass for that call only. LiveKit
+reports joins and leaves back to the same function (a webhook), which updates who's in each call
+(`chat_voice_presence`) and the record (`chat_voice_log`). The website can only read those tables.
+
+**Setting it up (once).**
+1. Create a free account at [cloud.livekit.io](https://cloud.livekit.io) and a project (use a team or mentor email).
+2. In the project, open **Settings → API keys**, create a key, and copy the **WebSocket URL** (`wss://…livekit.cloud`),
+   the **API key** and the **API secret** (shown once).
+3. In Supabase, open **Edge Functions → Secrets** and add `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
+4. Back in LiveKit, open **Settings → Webhooks → Create new webhook**, set the URL to
+   `https://<your-project-ref>.supabase.co/functions/v1/voice`, and pick the same key as the **Signing API key**.
+5. Run `npm run setup` > Update (or Edit > Review & apply) so the `voice` function is installed.
+
+**Free-plan budget.** LiveKit's free Build plan includes 5,000 participant-minutes a month (one person in a call for
+one minute is one minute; five people for an hour is 300), with up to 100 people connected at once. When it runs out,
+new calls fail until the next month; nothing is charged. Camera video uses the same minutes as voice.
+
 ## Formatting, emoji and reactions
 
 - Formatting works like Discord and Google Chat: `**bold**`, `*italic*` or `_italic_`, `__underline__`,

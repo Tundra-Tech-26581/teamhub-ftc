@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { AlertTriangle, Search } from 'lucide-react';
 import { AppShell, Banner, Dialog, ErrorState, IconButton, Kbd, ModKey, Spinner } from '@teamhub/ui';
-import { runtime, SHORTCUTS, useSchemaStatus, useSession, useSettingsRow, useShortcut } from '@teamhub/sdk';
+import { runtime, SHORTCUTS, Slot, useSchemaStatus, useSession, useSettingsRow, useShortcut } from '@teamhub/sdk';
 import { Sidebar } from './Sidebar';
 import { CommandMenu } from './CommandMenu';
 import { NotificationsButton } from './Notifications';
@@ -95,6 +95,8 @@ export function Shell() {
         </ErrorBoundary>
       </AppShell>
       <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} />
+      {/* Tundra Tech customization (CUSTOMIZATIONS.md): things a tab keeps on screen everywhere, like the voice call dock. */}
+      <Slot name="core.shell.overlay" props={{}} />
       {tour && (
         <Suspense fallback={null}>
           <Tour onClose={closeTour} />

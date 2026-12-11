@@ -35,6 +35,7 @@ import {
   ExternalLink,
   Flag,
   Hash,
+  Volume2,
   ImagePlus,
   LayoutDashboard,
   ArrowDown,
@@ -133,6 +134,7 @@ import {
 import { ModerationPanel, MuteDialog, ReportDialog } from './Moderation';
 import { ChatOverview } from './Overview';
 import { MessageSheet, ReactionsWho, SwipeHint, useMessageGestures } from './Touch';
+import { useLivePresence, VoiceRoster, VoiceView } from './Voice';
 
 /** The ?c= value for the overview page. */
 const HOME = 'home';
@@ -258,7 +260,9 @@ export default function ChatRoutes() {
           <div className="flex h-full min-h-0">
             <div className="relative w-64 shrink-0 overflow-y-auto border-r border-border">{list}</div>
             <div className="min-w-0 flex-1 bg-surface">
-              {current ? (
+              {current?.kind === 'voice' ? (
+                <VoiceView key={current.id} channel={current} onEdit={() => setEditing(current)} />
+              ) : current ? (
                 <ChannelView
                   key={current.id}
                   channel={current}
@@ -269,6 +273,15 @@ export default function ChatRoutes() {
                 <ChatOverview channels={visible} onOpen={(c, m) => select(c, m)} />
               )}
             </div>
+          </div>
+        ) : current?.kind === 'voice' ? (
+          <div className="flex h-full flex-col bg-surface">
+            <VoiceView
+              key={current.id}
+              channel={current}
+              onEdit={() => setEditing(current)}
+              onBack={() => select(null)}
+            />
           </div>
         ) : current ? (
           <div className="flex h-full flex-col bg-surface">
@@ -342,6 +355,9 @@ function ChannelList({
     return () => window.removeEventListener(SEEN_EVENT, l);
   }, []);
   const counts = unreadCounts(latest.data ?? [], meId);
+  const presence = useLivePresence();
+  const voiceChannels = channels.filter((c) => c.kind === 'voice');
+  const textChannels = channels.filter((c) => c.kind !== 'voice');
   const totalUnread = channels.filter(
     (c) => !c.archived && levelOf(c) !== 'none' && c.id !== selectedId && (counts.get(c.id) ?? 0) > 0,
   ).length;
@@ -360,7 +376,7 @@ function ChannelList({
         <span className="min-w-0 flex-1 truncate">Overview</span>
         {totalUnread > 0 && <span className="text-[11.5px] text-muted">{totalUnread} unread</span>}
       </button>
-      {channels.map((c) => {
+      {textChannels.map((c) => {
         const muted = levelOf(c) === 'none';
         const count = muted || c.id === selectedId ? 0 : (counts.get(c.id) ?? 0);
         const unread = count > 0;
@@ -396,6 +412,42 @@ function ChannelList({
               </span>
             )}
           </button>
+        );
+      })}
+      {voiceChannels.length > 0 && (
+        <p className="px-2.5 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-faint">
+          Voice
+        </p>
+      )}
+      {voiceChannels.map((c) => {
+        const here = presence.get(c.id) ?? [];
+        return (
+          <div key={c.id}>
+            <button
+              type="button"
+              onClick={() => onSelect(c.id)}
+              aria-current={c.id === selectedId ? 'page' : undefined}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13.5px] hover:bg-bg-subtle',
+                c.id === selectedId && 'bg-bg-subtle font-medium',
+                c.archived && 'text-faint',
+              )}
+            >
+              <Volume2
+                className={cn('size-4 shrink-0', here.length ? 'text-success' : 'text-muted')}
+                aria-hidden
+              />
+              <span className="min-w-0 flex-1 truncate">{c.name}</span>
+              {c.archived && <Archive className="size-3.5 shrink-0" aria-label="Archived" />}
+              <TeamBadge teamId={c.team_id} />
+              {here.length > 0 && (
+                <span className="text-[11.5px] text-muted" aria-label={`${here.length} in the call`}>
+                  {here.length}
+                </span>
+              )}
+            </button>
+            <VoiceRoster people={here} />
+          </div>
         );
       })}
       {archivedCount > 0 && (
@@ -2094,7 +2146,9 @@ function ChannelDialog({
   const [postMode, setPostMode] = useState<Channel['post_mode']>(channel?.post_mode ?? 'everyone');
   const [notifyDefault, setNotifyDefault] = useState<NotifyLevel>(channel?.notify_default ?? 'mentions');
   const [archived, setArchived] = useState(channel?.archived ?? false);
+  const [kind, setKind] = useState<Channel['kind']>(channel?.kind ?? 'text');
   const [busy, setBusy] = useState(false);
+  const voice = kind === 'voice';
 
   const cleanName = name
     .trim()
@@ -2118,7 +2172,7 @@ function ChannelDialog({
       ? await sb.from('chat_channels').update(row).eq('id', channel.id).select('id').single()
       : await sb
           .from('chat_channels')
-          .insert({ ...row, created_by: me.id })
+          .insert({ ...row, kind, created_by: me.id })
           .select('id')
           .single();
     setBusy(false);
@@ -2133,7 +2187,9 @@ function ChannelDialog({
     <Dialog
       open
       onOpenChange={(v) => !v && onClose()}
-      title={channel ? `Edit ${channelLabel(channel)}` : 'New channel'}
+      title={
+        channel ? `Edit ${channel.kind === 'voice' ? channel.name : channelLabel(channel)}` : 'New channel'
+      }
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -2144,6 +2200,20 @@ function ChannelDialog({
       }
     >
       <div className="space-y-4">
+        {!channel && (
+          <Field label="Type">
+            {() => (
+              <Segmented
+                value={kind}
+                onChange={setKind}
+                options={[
+                  { value: 'text', label: 'Text', icon: <Hash className="size-4" /> },
+                  { value: 'voice', label: 'Voice & video', icon: <Volume2 className="size-4" /> },
+                ]}
+              />
+            )}
+          </Field>
+        )}
         <Field
           label="Name"
           required
@@ -2168,43 +2238,57 @@ function ChannelDialog({
           )}
         </Field>
         {!channel && <TeamScopePicker value={teamId} onChange={setTeamId} perm="chat.manage_channels" />}
-        <Field label="Who can post">
-          {() => (
-            <Segmented
-              value={postMode}
-              onChange={setPostMode}
-              options={[
-                { value: 'everyone', label: 'Everyone', icon: <Hash className="size-4" /> },
-                { value: 'moderators', label: 'Moderators only', icon: <Megaphone className="size-4" /> },
-              ]}
-            />
-          )}
-        </Field>
-        <Field
-          label="Notify people about"
-          hint="For people who haven't chosen for themselves (the bell in the channel's header)."
-        >
-          {() => (
-            <Segmented
-              value={notifyDefault}
-              onChange={setNotifyDefault}
-              options={[
-                { value: 'all', label: 'All messages', icon: <Bell className="size-4" /> },
-                { value: 'mentions', label: '@mentions', icon: <AtSign className="size-4" /> },
-                { value: 'none', label: 'Nothing', icon: <BellOff className="size-4" /> },
-              ]}
-            />
-          )}
-        </Field>
+        {!voice && (
+          <>
+            <Field label="Who can post">
+              {() => (
+                <Segmented
+                  value={postMode}
+                  onChange={setPostMode}
+                  options={[
+                    { value: 'everyone', label: 'Everyone', icon: <Hash className="size-4" /> },
+                    { value: 'moderators', label: 'Moderators only', icon: <Megaphone className="size-4" /> },
+                  ]}
+                />
+              )}
+            </Field>
+            <Field
+              label="Notify people about"
+              hint="For people who haven't chosen for themselves (the bell in the channel's header)."
+            >
+              {() => (
+                <Segmented
+                  value={notifyDefault}
+                  onChange={setNotifyDefault}
+                  options={[
+                    { value: 'all', label: 'All messages', icon: <Bell className="size-4" /> },
+                    { value: 'mentions', label: '@mentions', icon: <AtSign className="size-4" /> },
+                    { value: 'none', label: 'Nothing', icon: <BellOff className="size-4" /> },
+                  ]}
+                />
+              )}
+            </Field>
+          </>
+        )}
         {channel && (
           <Switch
             checked={archived}
             onChange={setArchived}
             label="Archived"
-            description="Hides the channel and stops new messages. Old messages are kept and can still be read."
+            description={
+              voice
+                ? 'Hides the voice channel and stops new calls. Its call record is kept.'
+                : 'Hides the channel and stops new messages. Old messages are kept and can still be read.'
+            }
           />
         )}
-        {channel && <Slot name="chat.channel-settings" props={{ channel }} />}
+        {channel && !voice && <Slot name="chat.channel-settings" props={{ channel }} />}
+        {voice && (
+          <p className="text-[12.5px] text-muted">
+            Calls run on LiveKit and aren't recorded. Everyone who can see the channel sees who's in a call
+            and can join, and joins and leaves are kept in the channel's activity list.
+          </p>
+        )}
         <ScopeVisibility
           teamId={teamId}
           suffix="(every channel can be read by everyone in it, including mentors; there are no private channels)"

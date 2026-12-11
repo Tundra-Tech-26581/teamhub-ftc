@@ -62,6 +62,8 @@ export default defineClient('teamhub-module:chat', {
   icon: MessagesSquare,
   Routes: lazy(() => import('./ui/Routes')),
   useBadge: useUnreadChannels,
+  // The voice call you're in, in the corner of every page (Tundra Tech customization, needs the shell slot).
+  slots: { 'core.shell.overlay': lazy(() => import('./ui/Voice').then((m) => ({ default: m.VoiceDock }))) },
   quickActions: [
     {
       id: 'new-channel',

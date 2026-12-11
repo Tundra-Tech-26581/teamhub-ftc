@@ -29,6 +29,11 @@ export const settings = z.object({
     title: 'Block repeated messages',
     description: 'Stops the same person sending the same text again within 2 minutes.',
   }),
+  voiceAdultRule: z.enum(['no_one_on_one', 'off']).default('no_one_on_one').meta({
+    title: 'Voice calls: one adult alone with one student',
+    description:
+      'no_one_on_one (FIRST Youth Protection): nobody can join a call that would leave one mentor alone with one student, and such a call ends if everyone else leaves. off: no check. Calls always warn when only one mentor is with students.',
+  }),
 });
 
 export default defineModule({
@@ -47,9 +52,10 @@ export default defineModule({
   footprint: 'Small text, plus pictures compressed to 400 KB or less',
   usesFiles: true,
   stores:
-    'Channels, messages, word filters, a copy of every deleted or edited message for mentors, reports and mutes.',
+    'Channels, messages, word filters, a copy of every deleted or edited message for mentors, reports and mutes, and a record of who joined and left voice calls (the calls themselves run on LiveKit and are not recorded).',
   settings,
   permissions,
+  functions: ['voice'],
   suggestedPositions: [],
   entities: ['message'],
   buckets: [
@@ -75,5 +81,6 @@ export default defineModule({
     'chat_reports',
     'chat_mutes',
     'chat_filters',
+    'chat_voice_log',
   ],
 });

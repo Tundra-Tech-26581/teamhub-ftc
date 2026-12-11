@@ -9,6 +9,7 @@ import {
   MessagesSquare,
   Pin,
   Sparkles,
+  Volume2,
 } from 'lucide-react';
 import { Avatar, Button, RelativeTime, Spinner, cn, sameDay } from '@teamhub/ui';
 import { useMe, usePeople, useRealtime } from '@teamhub/sdk';
@@ -26,6 +27,7 @@ import {
   type Recent,
 } from './data';
 import { plainChat } from './format';
+import { useLivePresence } from './Voice';
 
 /**
  * Chat home: what's new across every channel you can read. Unread channels, messages that mention you, the latest
@@ -55,6 +57,10 @@ export function ChatOverview({
     qc.invalidateQueries({ queryKey: ['chat', 'pinned'] });
   });
 
+  const presence = useLivePresence();
+  const calls = channels
+    .filter((c) => c.kind === 'voice' && (presence.get(c.id)?.length ?? 0) > 0)
+    .map((c) => ({ channel: c, people: presence.get(c.id)! }));
   const byId = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const levelOf = (c: Channel): NotifyLevel =>
     notify.data?.find((r) => r.channel_id === c.id)?.level ?? c.notify_default;
@@ -68,7 +74,7 @@ export function ChatOverview({
 
   const counts = unreadCounts(latest.data ?? [], me.id);
   const unread = channels
-    .filter((c) => !c.archived && levelOf(c) !== 'none' && (counts.get(c.id) ?? 0) > 0)
+    .filter((c) => !c.archived && c.kind !== 'voice' && levelOf(c) !== 'none' && (counts.get(c.id) ?? 0) > 0)
     .map((c) => ({
       channel: c,
       count: counts.get(c.id)!,
@@ -154,6 +160,35 @@ export function ChatOverview({
           </div>
         ) : (
           <div className="grid items-start gap-4 lg:grid-cols-2">
+            {calls.length > 0 && (
+              <Section title="In calls now" icon={<Volume2 className="size-4" />} wide>
+                <ul className="space-y-0.5">
+                  {calls.map(({ channel: c, people: inCall }) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => onOpen(c.id)}
+                        className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left hover:bg-bg-subtle"
+                      >
+                        <Volume2 className="size-4 shrink-0 text-success" aria-hidden />
+                        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{c.name}</span>
+                        <span className="flex -space-x-1.5">
+                          {inCall.slice(0, 5).map((p) => (
+                            <Avatar
+                              key={p.user_id}
+                              name={nameOf(p.user_id) ?? 'Someone'}
+                              src={people.data?.get(p.user_id)?.avatarUrl}
+                              size={22}
+                            />
+                          ))}
+                        </span>
+                        <span className="text-[12px] text-muted">{inCall.length}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
             <Section title="Unread" icon={<MessagesSquare className="size-4" />}>
               {unread.length ? (
                 <ul className="space-y-0.5">
