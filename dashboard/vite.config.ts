@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { pwa } from './pwa';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..');
@@ -94,7 +95,7 @@ export default defineConfig(() => {
   const meta = readMeta();
   return {
     base: meta.base || '/',
-    plugins: [react(), tailwindcss(), teamhubHtml(meta)],
+    plugins: [react(), tailwindcss(), teamhubHtml(meta), pwa(meta)],
     // Changes on every build, so data remembered in the browser is dropped after each update (packages/sdk/src/persist.ts).
     define: { __TEAMHUB_BUILD__: JSON.stringify(Date.now().toString(36)) },
     server: { port: 5173, fs: { allow: [repoRoot] } },

@@ -99,6 +99,8 @@ conflict when you update to new TeamHub releases.
   key, personal access tokens and database password must never be in the repository or the website.
 - **Youth protection.** No chat, direct messages or private conversations between users. Discussion links to the
   team's existing chat. Private profile fields are visible only to the person and mentors.
+  *This fork:* the coaches approved one exception, the shared-channels-only Chat tab in `tabs/chat/` (see
+  `CUSTOMIZATIONS.md`). Never add direct messages or private channels to it.
 - **Free-tier budget.** Prefer links over files. Uploads go through `<Upload>` (compressed in the browser). Don't store
   big files in the database.
 - **Expand-only database changes.** Add, never drop or rename. Never edit a migration that has already been applied.

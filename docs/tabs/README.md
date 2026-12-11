@@ -1,6 +1,6 @@
 # Tab library
 
-TeamHub has 27 optional tabs. Pick any combination in the setup wizard. A tab you don't pick adds no code to your
+TeamHub has 29 optional tabs. Pick any combination in the setup wizard. A tab you don't pick adds no code to your
 site and no tables to your database. Each tab does one job and lists what it is *not* for, so two tabs never do the
 same thing.
 
@@ -13,7 +13,9 @@ same thing.
 | [Announcements](../../tabs/announcements/README.md) | One-way messages to the team. | Discussion (there are no replies); Questions that need answers; Collecting personal info; A library of links | Posts, an optional image each, and read receipts only for “must read” posts. | Yes | `ann_` |
 | [Attendance](../../tabs/attendance/README.md) | Record who came to practices. | Planning who will come; Scheduling practices | Practice sessions and who was present (absence is never stored). |  | `att_` |
 | [Calendar](../../tabs/calendar/README.md) | Practices, meetings, competitions, deadlines and socials on one calendar. | RSVPs or finding a time that works; Claiming limited slots (drivers, snacks); Discussion | Events with optional repeat rules; iCal feed links for families. |  | `cal_` |
+| [Chat](../../tabs/chat/README.md) | Open team discussion in shared channels that every mentor can see. | Messages everyone must read; Decisions that need a vote; Things someone has to do | Channels, messages, word filters, a copy of every deleted or edited message for mentors, reports and mutes. | Yes | `chat_` |
 | [Paperwork Tracker](../../tabs/paperwork/README.md) | Track who has turned in required paperwork. | Uploading or collecting the documents themselves; Asking questions | The list of required forms and who has turned each in. Never the documents. |  | `ppr_` |
+| [Phone Notifications](../../tabs/push/README.md) | Deliver the notifications from the bell as phone and computer notifications, for people who turn them on. | Messages to the whole team | For each device someone turns notifications on for: the browser’s push address and keys. Nothing else. |  | `push_` |
 | [Polls & Availability](../../tabs/polls/README.md) | Make a group decision or find a time that works. | Collecting personal info (sizes, allergies, contacts); Claiming limited slots; Required paperwork; Announcements | Polls, answers until 30 days after closing, and the final totals. |  | `poll_` |
 | [Sign-up Sheets](../../tabs/signups/README.md) | Claim one of a limited number of slots. | Opinions or availability; Collecting info; Assigning work | Sheets, their slots and who claimed each one. |  | `sign_` |
 | [Skills & Training](../../tabs/skills/README.md) | Record proven abilities with a sign-off. | Job titles and responsibilities; Tracking work | The skill list and who signed off whom, when. |  | `skill_` |
@@ -61,6 +63,7 @@ Small units that switch on automatically when both tabs are enabled:
 
 | Integration | What it adds |
 |---|---|
+| `announcements+chat` | New announcements are posted into chosen chat channels (for example #announcements), so people can talk about them there. |
 | `attendance+calendar` | Attendance is taken for events on the calendar: every practice, meeting or event gets a "Take attendance" button, and the Attendance tab picks from the calendar instead of creating separate practices. |
 | `competition-day+calendar` | A competition on the calendar opens Competition Day for that team and event in one tap. |
 | `competition-day+checklists` | Competition Day shows your robot/pit checklists with today’s progress. |
