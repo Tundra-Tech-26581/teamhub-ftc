@@ -61,7 +61,7 @@
     "chat": {
       "state": "active",
       "settings": {
-        "maxPerMinute": 11,
+        "maxPerMinute": 10,
         "blockRepeats": true
       }
     },
@@ -430,9 +430,7 @@
     "order": []
   },
   "join": {
-    "allowedEmailDomains": [
-      "crsd.us"
-    ]
+    "allowedEmailDomains": []
   },
   "hosting": {
     "provider": "cloudflare",
