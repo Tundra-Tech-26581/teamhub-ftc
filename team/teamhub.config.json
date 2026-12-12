@@ -52,7 +52,11 @@
     },
     "batteries": {
       "state": "active",
-      "settings": {}
+      "settings": {
+        "chargedVolts": 13,
+        "weakVolts": 12.4,
+        "staleHours": 72
+      }
     },
     "calendar": {
       "state": "active",
@@ -348,7 +352,16 @@
       ]
     }
   ],
-  "permissions": {},
+  "permissions": {
+    "batteries.manage": {
+      "types": [
+        "captain",
+        "mentor",
+        "member"
+      ],
+      "positions": []
+    }
+  },
   "home": {
     "defaults": {
       "member": [
