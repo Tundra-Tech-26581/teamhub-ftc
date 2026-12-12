@@ -25,6 +25,9 @@ const TEXT: Record<string, string> = {
   'rules.answered': 'answered your rule question',
   'tasks.assigned': 'assigned you a task',
   'tasks.comment': 'commented on your task',
+  'scouting.soon': 'says your match is coming up',
+  'scouting.queue': 'says it’s time to queue for your match',
+  'scouting.rank': 'says your team’s rank changed',
   'push.test': 'Notifications are working on this device',
 };
 
@@ -194,6 +197,13 @@ Deno.serve(async (req) => {
       if (n.type === 'chat.mention' && channel) title = `${actor ?? 'Someone'} mentioned you in #${channel}`;
       if (!msg.deleted_at) body = plain(msg.body, names);
     }
+    // Tundra Tech customization (CUSTOMIZATIONS.md): match notifications say which match, when and who's in it.
+    if (module === 'scouting') {
+      const { data } = await admin.rpc('sct_alert_text', { p_ref: n.ref });
+      const t = (data as { title: string; body: string }[] | null)?.[0];
+      if (t) ({ title, body } = t);
+      if (t && n.type === 'scouting.queue') title = `Queue now: ${title}`;
+    }
     const payload = JSON.stringify({ title, body, url, tag: n.ref });
     for (const s of subs.filter((x) => x.user_id === n.user_id)) {
       try {
@@ -201,8 +211,12 @@ Deno.serve(async (req) => {
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           payload,
           {
-            TTL: 60 * 60 * 12,
-            urgency: n.type === 'chat.mention' || n.type === 'announcements.must_read' ? 'high' : 'normal',
+            // A match notification is useless once the match is over.
+            TTL: module === 'scouting' ? 60 * 20 : 60 * 60 * 12,
+            urgency:
+              n.type === 'chat.mention' || n.type === 'announcements.must_read' || n.type === 'scouting.queue'
+                ? 'high'
+                : 'normal',
           },
         );
         sent++;

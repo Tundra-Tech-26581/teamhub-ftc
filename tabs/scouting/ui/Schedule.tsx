@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Camera, ClipboardPaste, Keyboard, Trash2, TriangleAlert } from 'lucide-react';
+import { BellRing, Camera, ClipboardPaste, Keyboard, Trash2, TriangleAlert } from 'lucide-react';
 import {
   Banner,
   Button,
@@ -11,11 +11,26 @@ import {
   Select,
   Textarea,
   cn,
+  toDateInput,
   toast,
 } from '@teamhub/ui';
 import { friendlyError, useMe, useSupabase } from '@teamhub/sdk';
-import { parseSchedule, type ParsedMatch } from '../flow';
-import type { EventContext } from './event';
+import { clockMinutes, clockText, parseSchedule, type ParsedMatch } from '../flow';
+import type { EventContext, ManualMatch } from './event';
+
+const pad = (x: number) => String(Math.abs(x)).padStart(2, '0');
+
+/** Event day "2026-12-12" + 630 → "2026-12-12T10:30:00-09:00", with this phone's time zone (it's at the event). */
+function atOf(day: string, min: number): string {
+  const [y, mo, d] = day.split('-').map(Number);
+  const off = -new Date(y, mo - 1, d, Math.floor(min / 60), min % 60).getTimezoneOffset();
+  return `${day}T${pad(Math.floor(min / 60))}:${pad(min % 60)}:00${off < 0 ? '-' : '+'}${pad(Math.trunc(off / 60))}:${pad(off % 60)}`;
+}
+/** The printed clock time of a saved start time, minutes after midnight. */
+function minutesOf(at: string | undefined): number | null {
+  const m = /T(\d\d):(\d\d)/.exec(at ?? '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
 
 /**
  * The match schedule from the paper handed out at the event (or a PDF), for when FTCScout doesn't have it yet.
@@ -26,7 +41,15 @@ export function ScheduleDialog({ ctx, onClose }: { ctx: EventContext; onClose: (
   const sb = useSupabase();
   const me = useMe();
   const qc = useQueryClient();
-  const [schedule, setSchedule] = useState<ParsedMatch[]>(ctx.manual?.schedule ?? []);
+  const [schedule, setSchedule] = useState<ManualMatch[]>(ctx.manual?.schedule ?? []);
+  // The day the printed times are for: from times already saved, the event's date, or today.
+  const [day, setDay] = useState(
+    ctx.manual?.schedule.find((m) => m.at)?.at?.slice(0, 10) ??
+      ctx.manual?.start_date ??
+      ctx.event?.start ??
+      toDateInput(new Date()),
+  );
+  const [fillFrom, setFillFrom] = useState({ first: '', every: '7' });
   const [nowPlaying, setNowPlaying] = useState<number | null>(ctx.manual?.now_playing ?? null);
   const [mode, setMode] = useState<'paste' | 'type'>(schedule.length ? 'type' : 'paste');
   const [text, setText] = useState('');
@@ -57,8 +80,24 @@ export function ScheduleDialog({ ctx, onClose }: { ctx: EventContext; onClose: (
 
   const merge = (add: ParsedMatch[]) => {
     const byN = new Map(schedule.map((m) => [m.n, m]));
-    for (const m of add) byN.set(m.n, m);
+    for (const { time, ...m } of add) {
+      // A time read from the paper wins; otherwise keep the time this match already had.
+      const at = time != null ? atOf(day, time) : byN.get(m.n)?.at;
+      byN.set(m.n, at ? { ...m, at } : m);
+    }
     setSchedule([...byN.values()].sort((a, b) => a.n - b.n));
+  };
+  const changeDay = (d: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    setDay(d);
+    setSchedule(schedule.map((m) => (m.at ? { ...m, at: atOf(d, minutesOf(m.at)!) } : m)));
+  };
+  const untimed = schedule.filter((m) => !m.at);
+  const fillTimes = () => {
+    const first = clockMinutes(fillFrom.first);
+    const every = Number(fillFrom.every);
+    if (first == null || !(every > 0 && every <= 30)) return toast.error('Enter when Q1 starts and the minutes between matches');
+    setSchedule(schedule.map((m) => (m.at ? m : { ...m, at: atOf(day, first + (m.n - 1) * every) })));
   };
   const addTyped = () => {
     const n = Number(row.n);
@@ -275,8 +314,13 @@ export function ScheduleDialog({ ctx, onClose }: { ctx: EventContext; onClose: (
                 <tbody className="tabular divide-y divide-border">
                   {schedule.map((m) => (
                     <tr key={m.n} className={cn(nowPlaying != null && m.n < nowPlaying && 'text-muted')}>
-                      <td className="px-2 py-1 font-semibold">
+                      <td className="px-2 py-1 font-semibold whitespace-nowrap">
                         Q{m.n}
+                        {m.at && (
+                          <span className="ml-1.5 text-[11.5px] font-normal text-muted">
+                            {clockText(minutesOf(m.at)!)}
+                          </span>
+                        )}
                         {unknown(m) && (
                           <TriangleAlert
                             className="ml-1 inline size-3.5 text-warning"
@@ -306,9 +350,49 @@ export function ScheduleDialog({ ctx, onClose }: { ctx: EventContext; onClose: (
                 once or isn’t in the event’s team list. Check for a misread digit.
               </p>
             )}
-            <p className="text-[12px] text-muted">
-              “On the field now” also moves forward by itself as scouts submit matches.
-            </p>
+            <div className="space-y-2 rounded-lg border border-border p-2.5 text-[12.5px]">
+              <p className="flex gap-1.5">
+                <BellRing className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+                <span>
+                  With start times, everyone on our teams gets a phone notification before each of their matches
+                  (“coming up” and “queue now”). Times shift when the event runs late, judged from “On the field
+                  now”, which also moves forward by itself as scouts submit matches.
+                </span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-muted">
+                  Event day
+                  <Input type="date" value={day} onChange={(e) => changeDay(e.target.value)} className="h-8 w-40" />
+                </label>
+              </div>
+              {untimed.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-muted">
+                    {untimed.length === schedule.length ? 'No times yet.' : `${untimed.length} without a time.`} Q1
+                    starts at
+                  </span>
+                  <Input
+                    type="time"
+                    aria-label="Q1 start time"
+                    value={fillFrom.first}
+                    onChange={(e) => setFillFrom({ ...fillFrom, first: e.target.value })}
+                    className="h-8 w-28"
+                  />
+                  <span className="text-muted">every</span>
+                  <Input
+                    inputMode="numeric"
+                    aria-label="Minutes between matches"
+                    value={fillFrom.every}
+                    onChange={(e) => setFillFrom({ ...fillFrom, every: e.target.value.replace(/\D/g, '') })}
+                    className="h-8 w-12 text-center"
+                  />
+                  <span className="text-muted">min</span>
+                  <Button size="sm" onClick={fillTimes}>
+                    Fill in times
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

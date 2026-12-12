@@ -161,3 +161,24 @@ to know what to keep when combining an update with these changes.
   on "Qualification N", moves a Blue 2 number Lens read a row early back to its match, and returns garbled cells as
   `incomplete` blanks that the dialog asks to fill in from the paper). Tested against a real Lens copy of a League
   Meet schedule in `flow.test.ts`. No database change.
+
+## Match and rank notifications (`tabs/scouting/`), added December 2026
+
+- **What:** phone notifications for our own teams: "your match is coming up" and "queue now" before each
+  qualification match (minutes in the wizard: Edit > Tabs > Scouting), and "now ranked 4th" when a team's rank at the
+  event changes. A strip on the Scouting page shows each of our teams' next match, partner, expected time and queue
+  time, with a one-tap "on the field" to keep timing right. Start times come from the paper schedule (read with the
+  teams, or "Fill in times"), or are copied from FTCScout when it has the schedule.
+- **How timing works:** expected start = printed time + how late the event is running (when "on the field now" last
+  moved, compared with that match's printed time). Every minute, `sct_send_match_alerts` (cron) notifies each team's
+  active members once per kind per match (`sct_alerts`). Ranks: every 2 minutes `sct_rank_request` asks FTCScout
+  (pg_net) for events happening now that one of our teams is in, and `sct_rank_collect` / `sct_apply_ranks` notify on a
+  change (`sct_events.ranks`).
+- **Why:** a small crew can't watch the field and the clock; the queue call is easy to miss.
+- **Database:** `tabs/scouting/migrations/005_match_alerts.sql`, `006_rank_alerts.sql`, `policies.sql`, `cron.sql`
+  (new), settings in `module.ts`. Apply with `npm run setup` > Update (also redeploys the push function).
+- **Other files:** `database/functions/push/index.ts` (scouting notification wording via `sct_alert_text`; "queue now"
+  is high priority and expires after 20 minutes), `client.tsx`, `flow.ts` (times, FTCScout copy, delay) and tests,
+  `ui/NextMatch.tsx` (new), `ui/Schedule.tsx`, `ui/event.ts`, `ui/Routes.tsx`, `ui/Guide.tsx`, `README.md`.
+- **Undo:** set both minutes to 0 and untick rank notifications in the wizard; or restore the files (the migrations
+  stay; the cron jobs stop doing anything without times).

@@ -13,7 +13,15 @@
   surrogate marks are ignored; Lens's one-cell-per-line output of a photographed table is read too, and a cell it
   garbled is shown as a blank to fill in) or type matches as they're announced. A team that plays only once is flagged as a
   likely misread. "On the field now" moves forward as scouts submit. FTCScout's schedule replaces it automatically when
-  published; entries stay attached because both use Q1, Q2….
+  published; entries stay attached because both use Q1, Q2…. Start times are read from the paper too (or filled in
+  from "Q1 at 10:30, every 7 min").
+- **Our next match and notifications:** a strip shows each of our teams' next match, partner, expected time and when
+  to queue, with a one-tap "on the field" so a small crew keeps the timing right. Every minute the server sends
+  everyone on a team a phone notification before each of its matches ("coming up", then "queue now"; minutes set in
+  the wizard), shifted by how late the event is running. When FTCScout has the schedule, its times are copied in
+  automatically. Every 2 minutes during an event our team is in, FTCScout's live rankings are checked and the team
+  is told when its rank changes (only at events that publish results live). Each kind can be muted per person on the
+  Phone Notifications page.
 - **Works without Wi-Fi:** Submit always works instantly. Entries wait on the phone ("3 waiting to upload") and upload
   by themselves when there's signal; each entry's id is made on the phone, so a retry can't create a duplicate.
   Anything the server refuses is shown with Try again and Discard.

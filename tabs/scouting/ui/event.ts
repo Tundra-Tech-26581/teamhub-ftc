@@ -16,12 +16,16 @@ export interface ManualEvent {
   /** Typed or pasted in at the event when FTCScout has no schedule yet. */
   schedule: ManualMatch[];
   now_playing: number | null;
+  /** When now_playing last changed (how late the event is running). */
+  now_playing_at?: string | null;
 }
 
 export interface ManualMatch {
   n: number;
   red: number[];
   blue: number[];
+  /** Printed start time with the event's UTC offset ("2026-12-12T10:30:00-09:00"); used for match notifications. */
+  at?: string;
 }
 
 /** A typed-in schedule in FTCScout's shape, so station mode and coverage work the same either way. */
@@ -35,7 +39,7 @@ export function manualMatches(schedule: ManualMatch[], nowPlaying: number | null
       tournamentLevel: 'Quals' as const,
       description: null,
       hasBeenPlayed: nowPlaying != null && m.n < nowPlaying,
-      scheduledStartTime: null,
+      scheduledStartTime: m.at ?? null,
       actualStartTime: null,
       scores: null,
       teams: [

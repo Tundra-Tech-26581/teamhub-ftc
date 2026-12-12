@@ -29,3 +29,25 @@ create policy sct_events_update on sct_events for update to authenticated
   using (teamhub_can('scouting.scout', null)) with check (teamhub_can('scouting.scout', null));
 -- Past event data is kept; only admins delete it.
 create policy sct_events_delete on sct_events for delete to authenticated using (teamhub_is_admin());
+
+-- Match notifications already sent (written only by the every-minute job).
+-- (Guarded so a database still on the previous version of this tab can be planned; these come in 005.)
+do $$
+begin
+  if to_regclass('public.sct_alerts') is null then return; end if;
+  alter table sct_alerts enable row level security;
+  create policy sct_alerts_read on sct_alerts for select to authenticated using (teamhub_is_active());
+  revoke execute on function sct_send_match_alerts(int, int) from public, anon, authenticated;
+  revoke execute on function sct_alert_text(text) from public, anon, authenticated;
+end $$;
+
+-- FTCScout rank requests waiting for an answer (written only by the server; admins can look).
+do $$
+begin
+  if to_regclass('public.sct_rank_requests') is null then return; end if;
+  alter table sct_rank_requests enable row level security;
+  create policy sct_rank_requests_read on sct_rank_requests for select to authenticated using (teamhub_is_admin());
+  revoke execute on function sct_rank_request() from public, anon, authenticated;
+  revoke execute on function sct_rank_collect() from public, anon, authenticated;
+  revoke execute on function sct_apply_ranks(text, text, jsonb) from public, anon, authenticated;
+end $$;

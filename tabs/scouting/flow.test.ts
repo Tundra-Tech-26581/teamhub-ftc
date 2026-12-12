@@ -5,7 +5,12 @@ import {
   matchesBehind,
   newId,
   nextMatch,
+  clockMinutes,
+  clockText,
+  delayMinutes,
+  isoInZone,
   parseSchedule,
+  scheduleFromFtc,
   scoutableMatches,
   slotKey,
   stationsOf,
@@ -96,6 +101,10 @@ describe('offline queue uploads', () => {
 });
 
 describe('reading a pasted match schedule', () => {
+  it('reads clock times', () => {
+    expect([clockMinutes('10:30AM'), clockMinutes('12:01 PM'), clockMinutes('12:15 am'), clockMinutes('1:05'), clockMinutes('13:05')]).toEqual([630, 721, 15, 785, 785]);
+    expect([clockText(630), clockText(721), clockText(0)]).toEqual(['10:30 AM', '12:01 PM', '12:00 AM']);
+  });
   it('reads FTC printouts with times, fields and surrogate marks', () => {
     const text = `Qualification Match Schedule
 Match  Start    Field  Red 1   Red 2   Blue 1  Blue 2
@@ -105,9 +114,9 @@ Q2     9:07 AM  2      55555   66666   77777   25681
 Page 1 of 3`;
     const r = parseSchedule(text);
     expect(r.matches).toEqual([
-      { n: 1, red: [11111, 22222], blue: [33333, 44444] },
-      { n: 2, red: [55555, 66666], blue: [77777, 25681] },
-      { n: 3, red: [11111, 33333], blue: [55555, 77777] },
+      { n: 1, red: [11111, 22222], blue: [33333, 44444], time: 9 * 60 },
+      { n: 2, red: [55555, 66666], blue: [77777, 25681], time: 9 * 60 + 7 },
+      { n: 3, red: [11111, 33333], blue: [55555, 77777], time: 10 * 60 + 14 },
     ]);
     expect(r.skipped).toEqual(['Match  Start    Field  Red 1   Red 2   Blue 1  Blue 2', 'Page 1 of 3']);
   });
@@ -302,8 +311,45 @@ Qualification 21
       .map((l) => l.split(' ').map(Number));
     const ns = [...Array(21)].map((_, i) => i + 1).filter((n) => n !== 17);
     const r = parseSchedule(text);
-    expect(r.matches).toEqual(ns.map((n, i) => ({ n, red: want[i].slice(0, 2), blue: want[i].slice(2) })));
-    expect(r.incomplete).toEqual([{ n: 17, slots: [20139, 30503, null, 29659] }]);
+    // Every 7 minutes from 10:30 AM.
+    const time = (n: number) => 10 * 60 + 30 + 7 * (n - 1);
+    expect(r.matches).toEqual(ns.map((n, i) => ({ n, red: want[i].slice(0, 2), blue: want[i].slice(2), time: time(n) })));
+    expect(r.incomplete).toEqual([{ n: 17, slots: [20139, 30503, null, 29659], time: time(17) }]);
     expect(r.skipped).toContain('Teams: 19');
+  });
+});
+
+describe('FTCScout schedule copied for match notifications', () => {
+  it('keeps the event clock time and offset, and finds the match on the field', () => {
+    expect(isoInZone('2026-12-12T19:30:00Z', 'America/Anchorage')).toBe('2026-12-12T10:30:00-09:00');
+    expect(isoInZone('2026-07-01T16:00:00Z', 'America/New_York')).toBe('2026-07-01T12:00:00-04:00');
+    const m = (n: number, played: boolean, at: string | null) => ({
+      id: n, matchNum: n, series: 0, tournamentLevel: 'Quals' as const, description: null, hasBeenPlayed: played,
+      scheduledStartTime: at, actualStartTime: null, scores: null,
+      teams: [
+        { teamNumber: n * 10 + 2, alliance: 'Red' as const, station: 'Two' },
+        { teamNumber: n * 10 + 1, alliance: 'Red' as const, station: 'One' },
+        { teamNumber: n * 10 + 3, alliance: 'Blue' as const, station: 'One' },
+        { teamNumber: n * 10 + 4, alliance: 'Blue' as const, station: 'Two' },
+      ],
+    });
+    const r = scheduleFromFtc([m(2, false, null), m(1, true, '2026-12-12T19:30:00Z')], 'America/Anchorage');
+    expect(r.schedule).toEqual([
+      { n: 1, red: [11, 12], blue: [13, 14], at: '2026-12-12T10:30:00-09:00' },
+      { n: 2, red: [21, 22], blue: [23, 24] },
+    ]);
+    expect(r.nowPlaying).toBe(2);
+    expect(scheduleFromFtc([m(1, false, null)], null).nowPlaying).toBeNull();
+  });
+});
+
+describe('how late the event is running', () => {
+  it('compares when the match on the field was marked with its printed time', () => {
+    const now = Date.parse('2026-12-12T20:00:00Z');
+    const ms = [{ matchNum: 5, tournamentLevel: 'Quals' as const, scheduledStartTime: '2026-12-12T10:58:00-09:00' }];
+    expect(delayMinutes(ms, 5, '2026-12-12T20:10:00Z', now)).toBe(12);
+    expect(delayMinutes(ms, 5, '2026-12-11T20:10:00Z', now)).toBe(0); // yesterday
+    expect(delayMinutes(ms, 6, '2026-12-12T20:10:00Z', now)).toBe(0); // no printed time
+    expect(delayMinutes(ms, null, null, now)).toBe(0);
   });
 });

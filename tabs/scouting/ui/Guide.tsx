@@ -172,6 +172,12 @@ function LeadGuide({ canForms }: { canForms: boolean }) {
             from it, and FTCScout’s schedule takes over if it’s published later.
           </li>
           <li>
+            Check the schedule has start times (from the paper, or <b>Fill in times</b>). Then everyone on our teams
+            gets a phone notification before each of their matches and when to queue. During the event, tap{' '}
+            <b>›</b> next to <b>On the field</b> when a new match starts, so the times follow the event when it runs
+            late.
+          </li>
+          <li>
             Assign four scouts to Red 1, Red 2, Blue 1 and Blue 2, and plan shift changes every 10 to 12
             matches.
           </li>

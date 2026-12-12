@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestDb, TEAM_A, withModules } from '../../tools/tests/db/harness';
+import { createTestDb, TEAM_A, TEAM_B, withModules } from '../../tools/tests/db/harness';
 
 describe('scouting', () => {
   it('scouting lead builds versioned forms; members scout; pick list per team', async () => {
@@ -55,5 +55,72 @@ describe('schedules typed in at the event', () => {
     // Catching up on an earlier match never moves it backwards.
     await db.as(member, `insert into sct_entries (template_id, event_code, match_label, team_number, scout) values ($1, 'AKCMP', 'Q1', 11111, $2)`, [id, member]);
     expect((await db.admin(`select now_playing from sct_events where code = 'AKCMP'`))[0].now_playing).toBe(3);
+  });
+});
+
+describe('match notifications for our teams', () => {
+  it('tells our team when to get ready and when to queue, shifted when the event runs late, once each', async () => {
+    const db = await createTestDb();
+    await db.applyConfig(withModules(['scouting']), true);
+    const ours = await db.user('Ours', { [TEAM_A]: 'member' });
+    const other = await db.user('Other', { [TEAM_B]: 'member' });
+    // Team A is 12345. Q1 starts in 60 min, Q2 (ours) in 30, Q3 (ours) in 12, Q4 in 3 hours.
+    const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+    const schedule = JSON.stringify([
+      { n: 1, red: [11111, 22222], blue: [33333, 44444], at: at(60) },
+      { n: 2, red: [12345, 22222], blue: [33333, 44444], at: at(30) },
+      { n: 3, red: [11111, 22222], blue: [12345, 44444], at: at(12) },
+      { n: 4, red: [12345, 22222], blue: [33333, 44444], at: at(180) },
+    ]);
+    await db.as(ours, `insert into sct_events (code, name, schedule) values ('AKM2', 'Meet 2', $1::jsonb)`, [schedule]);
+    expect(await db.denied(ours, 'select sct_send_match_alerts(15, 40)')).toBe(true);
+    expect((await db.admin('select sct_send_match_alerts(15, 40) n'))[0].n).toBe(2);
+    const notes = await db.admin(`select user_id, type, ref from notifications where type like 'scouting.%' order by ref`);
+    expect(notes).toEqual([
+      { user_id: ours, type: 'scouting.soon', ref: 'scouting:match:AKM2.2.12345' },
+      { user_id: ours, type: 'scouting.queue', ref: 'scouting:match:AKM2.3.12345' },
+    ]);
+    // Running again sends nothing new.
+    expect((await db.admin('select sct_send_match_alerts(15, 40) n'))[0].n).toBe(0);
+    // Words on the phone.
+    const [text] = await db.admin(`select * from sct_alert_text('scouting:match:AKM2.3.12345')`);
+    expect(text.title).toMatch(/^Q3 in about 1[12] min$/);
+    expect(text.body).toMatch(/^12345 Blue with 44444 vs 11111 and 22222 · around /);
+    // Q1 was printed for 20 minutes ago and is only on the field now: the event is running 20 minutes late.
+    await db.admin(`update sct_events set schedule = jsonb_set(schedule, '{0,at}', to_jsonb($1::text)), now_playing = 1 where code = 'AKM2'`, [at(-20)]);
+    const [late] = await db.admin(`select * from sct_alert_text('scouting:match:AKM2.3.12345')`);
+    expect(late.body).toMatch(/\(running 20 min late\)$/);
+    expect(await db.as(other, 'select n from sct_alerts')).toHaveLength(2);
+    expect(await db.denied(ours, `insert into sct_alerts (season, code, n, team_number, kind) values ('x', 'AKM2', 9, 12345, 'queue')`)).toBe(true);
+  });
+});
+
+describe('rank notifications for our teams', () => {
+  it('tells our team when its rank first appears and when it changes, not when it stays the same', async () => {
+    const db = await createTestDb();
+    await db.applyConfig(withModules(['scouting']), true);
+    const ours = await db.user('Ours', { [TEAM_A]: 'member' });
+    const schedule = JSON.stringify([{ n: 1, red: [12345, 22222], blue: [33333, 44444] }]);
+    await db.as(ours, `insert into sct_events (code, name, schedule) values ('AKM2', 'League Meet 2', $1::jsonb)`, [schedule]);
+    const answer = (rank: number) => JSON.stringify({ data: { eventByCode: { teams: [{ teamNumber: 12345, stats: { rank } }, { teamNumber: 22222, stats: { rank: 1 } }] } } });
+    const apply = async (rank: number) => (await db.admin(`select sct_apply_ranks('2026–27', 'AKM2', $1::jsonb) n`, [answer(rank)]))[0].n;
+    expect(await db.denied(ours, `select sct_apply_ranks('2026–27', 'AKM2', '{}'::jsonb)`)).toBe(true);
+    expect(await apply(7)).toBe(1);
+    expect(await apply(7)).toBe(0);
+    expect(await apply(4)).toBe(1);
+    const notes = await db.admin(`select user_id, type, ref from notifications where type = 'scouting.rank'`);
+    expect(notes).toEqual([
+      { user_id: ours, type: 'scouting.rank', ref: 'scouting:rank:AKM2.12345' },
+      { user_id: ours, type: 'scouting.rank', ref: 'scouting:rank:AKM2.12345' },
+    ]);
+    expect(await db.admin(`select * from sct_alert_text('scouting:rank:AKM2.12345')`)).toEqual([
+      { title: '12345 is now ranked 4th', body: 'Up from 7th at League Meet 2' },
+    ]);
+    await apply(11);
+    expect((await db.admin(`select body from sct_alert_text('scouting:rank:AKM2.12345')`))[0].body).toBe('Down from 4th at League Meet 2');
+    // Without pg_net (as in tests) asking FTCScout does nothing rather than failing.
+    expect((await db.admin('select sct_rank_request() n'))[0].n).toBe(0);
+    expect(await db.as(ours, 'select * from sct_rank_requests')).toEqual([]);
+    expect(await db.denied(ours, `insert into sct_rank_requests (request_id, season, code) values (1, 'x', 'AKM2')`)).toBe(true);
   });
 });
