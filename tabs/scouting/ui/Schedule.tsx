@@ -30,6 +30,8 @@ export function ScheduleDialog({ ctx, onClose }: { ctx: EventContext; onClose: (
   const [nowPlaying, setNowPlaying] = useState<number | null>(ctx.manual?.now_playing ?? null);
   const [mode, setMode] = useState<'paste' | 'type'>(schedule.length ? 'type' : 'paste');
   const [text, setText] = useState('');
+  // Team numbers typed in for cells the photo text missed, keyed "match-seat".
+  const [fills, setFills] = useState<Record<string, string>>({});
   const [row, setRow] = useState({ n: String((schedule.at(-1)?.n ?? 0) + 1), t: ['', '', '', ''] });
   const firstBox = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +41,15 @@ export function ScheduleDialog({ ctx, onClose }: { ctx: EventContext; onClose: (
   const plays = new Map<number, number>();
   for (const m of schedule) for (const n of [...m.red, ...m.blue]) plays.set(n, (plays.get(n) ?? 0) + 1);
   const parsed = text.trim() ? parseSchedule(text) : null;
+  const SEATS = ['Red 1', 'Red 2', 'Blue 1', 'Blue 2'];
+  const filled = (parsed?.incomplete ?? []).map((m) => ({
+    n: m.n,
+    slots: m.slots.map((t, i) => t ?? (Number(fills[`${m.n}-${i}`]) || null)),
+  }));
+  const fixed: ParsedMatch[] = filled
+    .filter((m) => m.slots.every((t) => t != null && t >= 10))
+    .map((m) => ({ n: m.n, red: m.slots.slice(0, 2) as number[], blue: m.slots.slice(2) as number[] }));
+  const toAdd = parsed ? [...parsed.matches, ...fixed].sort((a, b) => a.n - b.n) : [];
   const unknown = (m: ParsedMatch) =>
     [...m.red, ...m.blue].some(
       (n) => (known.size > 0 && !known.has(n)) || (schedule.length >= 10 && plays.get(n) === 1),
@@ -120,7 +131,8 @@ export function ScheduleDialog({ ctx, onClose }: { ctx: EventContext; onClose: (
               <p>
                 <b>From the paper schedule:</b> open your camera and use <b>Google Lens</b> on the page (on
                 iPhone, Live Text), tap <b>Select all</b> or select the table, then <b>Copy text</b> and paste
-                it below. Check the preview against the paper; Lens sometimes misreads a digit.
+                it below. Do one page at a time; matches are added by number, so paste page 2 after page 1. Check the
+                list against the paper, since Lens sometimes misreads a digit.
               </p>
             </div>
             <Textarea
@@ -134,18 +146,52 @@ export function ScheduleDialog({ ctx, onClose }: { ctx: EventContext; onClose: (
             {parsed && (
               <div className="space-y-2">
                 <p className="text-[13px]">
-                  Read <b>{parsed.matches.length}</b> match{parsed.matches.length === 1 ? '' : 'es'}
-                  {parsed.matches.length > 0 && ` (Q${parsed.matches[0].n} to Q${parsed.matches.at(-1)!.n})`}.
+                  Read <b>{toAdd.length}</b> match{toAdd.length === 1 ? '' : 'es'}
+                  {toAdd.length > 0 && ` (Q${toAdd[0].n} to Q${toAdd.at(-1)!.n})`}.
                   {parsed.skipped.length > 0 &&
                     ` Skipped ${parsed.skipped.length} line${parsed.skipped.length === 1 ? '' : 's'} that didn't look like a match.`}
                 </p>
-                {parsed.matches.length > 0 && (
+                {parsed.incomplete.length > 0 && (
+                  <div className="space-y-1.5 rounded-lg border border-warning/50 p-2.5">
+                    <p className="text-[12.5px]">
+                      The photo text missed {parsed.incomplete.length === 1 ? 'a team' : 'some teams'} here. Type
+                      {parsed.incomplete.length === 1 ? ' it' : ' them'} in from the paper:
+                    </p>
+                    {filled.map((m) => (
+                      <div key={m.n} className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                        <span className="w-9 font-medium tabular-nums">Q{m.n}</span>
+                        {parsed.incomplete
+                          .find((x) => x.n === m.n)!
+                          .slots.map((t, i) =>
+                            t != null ? (
+                              <span key={i} className="w-12 tabular-nums" title={SEATS[i]}>
+                                {t}
+                              </span>
+                            ) : (
+                              <Input
+                                key={i}
+                                inputMode="numeric"
+                                className="h-7 w-[4.5rem]"
+                                placeholder={SEATS[i]}
+                                aria-label={`Q${m.n} ${SEATS[i]}`}
+                                value={fills[`${m.n}-${i}`] ?? ''}
+                                onChange={(e) =>
+                                  setFills({ ...fills, [`${m.n}-${i}`]: e.target.value.replace(/\D/g, '') })
+                                }
+                              />
+                            ),
+                          )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {toAdd.length > 0 && (
                   <Button
                     size="sm"
                     variant="primary"
-                    onClick={() => (merge(parsed.matches), setText(''), setMode('type'))}
+                    onClick={() => (merge(toAdd), setText(''), setFills({}), setMode('type'))}
                   >
-                    Add these {parsed.matches.length} matches
+                    Add these {toAdd.length} matches
                   </Button>
                 )}
                 {parsed.skipped.length > 0 && (

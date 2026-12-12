@@ -157,3 +157,7 @@ to know what to keep when combining an update with these changes.
 - **Files:** `flow.ts` (`parseSchedule`) and `flow.test.ts`, `ui/Schedule.tsx` (new), `ui/event.ts`, `ui/Scout.tsx`,
   `ui/Coverage.tsx`, `ui/Guide.tsx`, `README.md`, `scouting.test.ts`.
 - **Undo:** restore those files from before this change; the migration stays (unused columns are harmless).
+- **Follow-up:** `parseSchedule` also reads Google Lens's one-cell-per-line text of a photographed schedule (anchors
+  on "Qualification N", moves a Blue 2 number Lens read a row early back to its match, and returns garbled cells as
+  `incomplete` blanks that the dialog asks to fill in from the paper). Tested against a real Lens copy of a League
+  Meet schedule in `flow.test.ts`. No database change.

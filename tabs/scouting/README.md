@@ -10,7 +10,8 @@
   within thumb reach, and the screen stays on while scouting.
 - **Schedule from paper:** when FTCScout has no schedule yet (common until after an event), anyone who scouts can add
   it from the printed schedule: paste text (Google Lens "Copy text" on a photo works; times, field numbers and
-  surrogate marks are ignored) or type matches as they're announced. A team that plays only once is flagged as a
+  surrogate marks are ignored; Lens's one-cell-per-line output of a photographed table is read too, and a cell it
+  garbled is shown as a blank to fill in) or type matches as they're announced. A team that plays only once is flagged as a
   likely misread. "On the field now" moves forward as scouts submit. FTCScout's schedule replaces it automatically when
   published; entries stay attached because both use Q1, Q2….
 - **Works without Wi-Fi:** Submit always works instantly. Entries wait on the phone ("3 waiting to upload") and upload

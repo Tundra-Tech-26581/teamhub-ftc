@@ -117,4 +117,193 @@ Page 1 of 3`;
       { n: 2, red: [201, 202], blue: [203, 204] },
     ]);
   });
+  it('reads Google Lens text of a photographed schedule, one cell per line', () => {
+    // Real Lens output from a tilted photo: header cells jumbled, some Blue 2 numbers read a row early, and one
+    // cell (Q17 Blue 1) garbled into another script.
+    const text = `Southcentral League Meet 2 Qualification Schedule
+Matches: 24
+Teams: 19
+Matches Per Team:
+Blue 2
+Start
+Match
+Field
+Red 1
+Red 2
+Blue 1
+38152
+10:30AM
+Qualification 1
+1
+29707
+27970
+3825
+22323
+10:37AM
+Qualification
+2
+18848
+20130
+29659
+12656
+10:44 AM
+Qualification 3
+1
+12651
+26581
+37454
+16660
+10:51 AM
+Qualification 4
+2
+19953
+20139
+36460
+10:58 AM
+Qualification 5
+1
+30503
+25625
+27970
+20129
+11:05AM
+Qualification 6
+36460
+29659
+3825
+26581
+2
+11:12AM
+Qualification 7
+1
+12656
+18848
+29707
+30503
+11:19AM
+Qualification 8
+2
+22323
+37454
+20139
+25625
+11:26 AM
+Qualification 9
+1
+38152
+12651
+20130
+19953
+11:33 AM
+Qualification 10
+2
+16660
+29659
+12656
+20129
+11:40 AM
+Qualification 11
+1
+20139*
+3825
+19953
+18848
+11:47 AM
+Qualification 12
+2
+16660
+30503
+26581
+38152
+11:54AM
+Qualification 13
+1
+20130
+37454
+36460
+27970
+12:01 PM
+Qualification 14
+2
+20129
+12651
+29707
+22323
+12:08 PM
+Qualification 15
+1
+25625
+3825
+16660
+20130
+12:15 PM
+Qualification 16
+2
+22323
+12656
+27970
+19953
+12:22 PM
+Qualification 17
+L
+20139
+30503
+કંઠડ1
+29659
+12:29PM
+Qualification 18
+2
+20129
+37454
+18848
+38152
+12:36 PM
+Qualification 19
+1
+25625
+29707
+26581
+36460
+12:43 PM
+Qualification 20
+2
+27970
+16660
+18848
+12651
+12:50 PM
+Qualification 21
+1
+38152
+20139
+25625
+12656`;
+    const want = `29707 27970 3825 38152
+18848 20130 29659 22323
+12651 26581 37454 12656
+19953 20139 36460 16660
+30503 25625 27970 20129
+36460 29659 3825 26581
+12656 18848 29707 30503
+22323 37454 20139 25625
+38152 12651 20130 19953
+16660 29659 12656 20129
+20139 3825 19953 18848
+16660 30503 26581 38152
+20130 37454 36460 27970
+20129 12651 29707 22323
+25625 3825 16660 20130
+22323 12656 27970 19953
+20129 37454 18848 38152
+25625 29707 26581 36460
+27970 16660 18848 12651
+38152 20139 25625 12656`
+      .split('\n')
+      .map((l) => l.split(' ').map(Number));
+    const ns = [...Array(21)].map((_, i) => i + 1).filter((n) => n !== 17);
+    const r = parseSchedule(text);
+    expect(r.matches).toEqual(ns.map((n, i) => ({ n, red: want[i].slice(0, 2), blue: want[i].slice(2) })));
+    expect(r.incomplete).toEqual([{ n: 17, slots: [20139, 30503, null, 29659] }]);
+    expect(r.skipped).toContain('Teams: 19');
+  });
 });
