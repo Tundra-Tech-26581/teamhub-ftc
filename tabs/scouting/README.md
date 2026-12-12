@@ -4,8 +4,15 @@
 
 - **Forms:** your scouting lead builds this season's match and pit forms with counters, numbers, yes/no, choices,
   ratings, timers and notes, grouped in sections. "Copy last season's form" on New Season. Edits are versioned.
-- **Scout:** phone-first entry with big counters; answers are kept on the device until submitted (no lost data if
-  the venue Wi-Fi drops). Match numbers advance automatically.
+- **Scout:** phone-first entry with big counters. Pick **your station** once (Red 1, Red 2, Blue 1, Blue 2) and each
+  match fills in the robot at that station from the schedule; after Submit the next match is ready (your own team's
+  slot offers "Skip"). A match bar stays on screen with previous/next and a "you're N behind" jump, Submit stays
+  within thumb reach, and the screen stays on while scouting.
+- **Works without Wi-Fi:** Submit always works instantly. Entries wait on the phone ("3 waiting to upload") and upload
+  by themselves when there's signal; each entry's id is made on the phone, so a retry can't create a duplicate.
+  Anything the server refuses is shown with Try again and Discard.
+- **Coverage (Teams > By match):** every robot in every match, green scouted, yellow waiting to upload, red played but
+  missed. Tap a cell to scout that robot in that match.
 - **Teams:** per-team averages from your scouting next to FTCScout OPR and rank; compare up to 3 teams side by side.
 - **Pick list:** drag-and-drop ranking per event with notes and "do not pick".
 - Scouting data is only visible to people in your program.

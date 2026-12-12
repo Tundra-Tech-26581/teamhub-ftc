@@ -21,7 +21,7 @@ export default function ScoutingRoutes() {
   const [event, setEvent] = useLocalStorage<string>('teamhub-scouting-event', '');
   const [team, setTeam] = useState<number | null>(null);
   const [compare, setCompare] = useState<number[]>([]);
-  const [target, setTarget] = useState<{ kind: 'pit' | 'match'; team: number; n: number } | null>(null);
+  const [target, setTarget] = useState<{ kind: 'pit' | 'match'; team: number; match?: string; n: number } | null>(null);
   const templates = useTemplates(season);
   const ctx = useEventContext(event || null);
   const stats = useScoutingStats(ctx, templates.data ?? []);
@@ -57,7 +57,7 @@ export default function ScoutingRoutes() {
           <>
             {ctx.source === 'none' && <Banner tone="warning" className="mb-4" title={`“${event}” isn't on FTCScout`}>Check the event code, or add the event and its team list with “It's not on FTCScout”.</Banner>}
             {tab === 'event' && <EventView ctx={ctx} stats={stats} onTeam={setTeam} />}
-            {tab === 'teams' && <TeamChecklist ctx={ctx} stats={stats} onTeam={setTeam} onScout={(kind, n) => (setTarget({ kind, team: n, n: Date.now() }), setTab('scout'))} />}
+            {tab === 'teams' && <TeamChecklist ctx={ctx} stats={stats} onTeam={setTeam} onScout={(kind, n, match) => (setTarget({ kind, team: n, match, n: Date.now() }), setTab('scout'))} />}
             {tab === 'scout' && <Scout key={target?.n} initial={target} ctx={ctx} stats={stats} templates={templates.data ?? []} canForms={canForms} goForms={() => setTab('forms')} />}
             {tab === 'insights' && <Insights ctx={ctx} stats={stats} onTeam={setTeam} compare={compare} setCompare={setCompare} />}
             {tab === 'picklist' && <PickList ctx={ctx} stats={stats} onTeam={setTeam} />}

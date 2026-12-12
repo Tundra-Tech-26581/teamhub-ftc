@@ -12,6 +12,11 @@ describe('scouting', () => {
     await db.as(lead, `update sct_templates set fields = '[]' where id = $1`, [id]);
     expect((await db.admin('select version from sct_templates'))[0].version).toBe(2);
     await db.as(member, `insert into sct_entries (template_id, event_code, team_number, scout) values ($1, 'EV1', 1234, $2)`, [id, member]);
+    // The offline queue makes each entry's id on the phone: a retry after a lost response is refused, not doubled.
+    const queued = '6f1c2b0a-1d2e-4f3a-8b4c-5d6e7f8a9b0c';
+    await db.as(member, `insert into sct_entries (id, template_id, event_code, match_label, team_number, scout) values ($1, $2, 'EV1', 'Q1', 1234, $3)`, [queued, id, member]);
+    expect(await db.denied(member, `insert into sct_entries (id, template_id, event_code, match_label, team_number, scout) values ($1, $2, 'EV1', 'Q1', 1234, $3)`, [queued, id, member])).toBe(true);
+    expect((await db.admin(`select count(*)::int n from sct_entries where id = $1`, [queued]))[0].n).toBe(1);
     expect(await db.denied(member, `insert into sct_picklist (event_code, team_id) values ('EV1', $1)`, [TEAM_A])).toBe(true);
     await db.as(lead, `insert into sct_picklist (event_code, team_id, ranking) values ('EV1', $1, '[{"team":1234}]')`, [TEAM_A]);
     expect(await db.denied(null, 'select * from sct_entries')).toBe(true);
