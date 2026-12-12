@@ -95,12 +95,16 @@ to know what to keep when combining an update with these changes.
   `/batteries?b=<id>` with that battery highlighted; new **On charger** and **In robot** states, with **Into robot**
   logging the previous robot battery (same team) as used; a **Swap battery** dialog (header button, or **Swap** on the
   battery in the robot) listing ready batteries first; quick-pick voltages in Test; keyboard shortcuts
-  (S, O, C, R, U, T, N on the battery under the pointer; 1–9 in the swap list).
+  (S, O, C, R, U, T, N on the battery under the pointer; 1–9 in the swap list). A **How it works** guide (`ui/Guide.tsx`) shows the loop
+  as a diagram with getting-started steps; a dismissible banner offers it once per browser. Card buttons are worded as actions
+  ("Put on charger", "Mark charged", "Put in robot") so they aren't mistaken for the status badge. The tab is a board with one
+  column per step (drag cards between columns on a laptop; on charger sorted longest first, others by voltage) and
+  compact one-line cards by default on phones; show retired, labels, the guide and the card size are in the ⋯ menu.
 - **Why:** logging was slow enough that it only happened when one person was dedicated to it.
 - **Database:** `tabs/batteries/migrations/002_locations.sql` widens the `bat_logs.kind` check to allow
   `charging` and `in_robot` (existing rows stay valid; older site versions ignore the new kinds). Apply with
   `npm run setup` > Update.
-- **Files:** `tabs/batteries/ui/Routes.tsx` (screens), `tabs/batteries/ui/data.ts` (new kinds and states in
+- **Files:** `tabs/batteries/ui/Routes.tsx` (screens), `tabs/batteries/ui/Guide.tsx` (the guide), `tabs/batteries/ui/data.ts` (new kinds and states in
   `batteryStatus()`), `tabs/batteries/README.md`, `tabs/batteries/batteries.test.ts`, and the migration above. If an
   update changes `Routes.tsx` or `data.ts`, keep upstream's version and re-add these features. If upstream ever adds
   its own `002_` migration, renumber ours to the next free number.

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
-import { ArrowLeftRight, BatteryCharging, Bot, CheckSquare, ChevronDown, Gauge, MoreHorizontal, PlugZap, Plus, Printer, QrCode, StickyNote, Zap } from 'lucide-react';
+import { ArrowLeftRight, BatteryCharging, Bot, CheckSquare, ChevronDown, ChevronUp, CircleHelp, Eye, EyeOff, LayoutGrid, Rows3, Gauge, MoreHorizontal, PlugZap, Plus, Printer, QrCode, StickyNote, Zap } from 'lucide-react';
 import { BareButton,
+  Banner,
   Button,
   Card,
   Checkbox,
@@ -18,13 +19,15 @@ import { BareButton,
   Spinner,
   StatusPill,
   Switch,
+  useMediaQuery,
   Textarea,
   toast,
   useConfirm,
   validateRequired,
 } from '@teamhub/ui';
-import { ScopeVisibility, canWith, friendlyError, ModuleHeader, ModulePurpose, TeamBadge, TeamScopePicker, useCan, useMe, useSupabase, useTeamScope } from '@teamhub/sdk';
-import { batteryStatus, STATE_LABEL, useBatLogs, useBatSettings, useBatteries, type Battery, type BatLog } from './data';
+import { ScopeVisibility, canWith, friendlyError, ModuleHeader, ModulePurpose, TeamBadge, TeamScopePicker, useCan, useLocalStorage, useMe, useSupabase, useTeamScope } from '@teamhub/sdk';
+import { BatteryGuide } from './Guide';
+import { batteryStatus, STATE_LABEL, useBatLogs, useBatSettings, useBatteries, type Battery, type BatLog, type BatState } from './data';
 
 export default function BatteriesRoutes() {
   const batteries = useBatteries();
@@ -43,6 +46,10 @@ export default function BatteriesRoutes() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Battery | null>(null);
   const [labels, setLabels] = useState(false);
+  const [guide, setGuide] = useState(false);
+  // The welcome banner shows until someone opens the guide or dismisses it (remembered per browser).
+  const [guideSeen, setGuideSeen] = useLocalStorage('teamhub-batteries-guide-seen', false);
+  const openGuide = () => (setGuide(true), setGuideSeen(true));
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Keyboard shortcuts act on one battery at a time: the one last hovered or focused.
@@ -63,8 +70,7 @@ export default function BatteriesRoutes() {
     });
   const stopSelecting = () => (setSelecting(false), setSelected(new Set()));
   /** Logs the same thing for every selected battery in one insert, with an Undo that removes exactly those rows. */
-  const bulkLog = async (kind: 'charged' | 'used' | 'charging') => {
-    const ids = [...selected];
+  const bulkLog = async (kind: 'charged' | 'used' | 'charging', ids: string[] = [...selected]) => {
     if (!ids.length) return;
     const { data, error } = await sb.from('bat_logs').insert(ids.map((battery_id) => ({ battery_id, kind, by: me.id }))).select('id');
     if (error) return toast.error(friendlyError(error));
@@ -72,7 +78,8 @@ export default function BatteriesRoutes() {
     stopSelecting();
     const added = (data ?? []).map((r: { id: number }) => r.id);
     const done = { charged: 'marked charged', used: 'marked used', charging: 'put on the charger' }[kind];
-    toast.success(`${ids.length} batter${ids.length === 1 ? 'y' : 'ies'} ${done}`, {
+    const one = ids.length === 1 ? rows.find((r) => r.b.id === ids[0])?.b.label : null;
+    toast.success(`${one ?? `${ids.length} batteries`} ${done}`, {
       label: 'Undo',
       onClick: async () => {
         const res = await sb.from('bat_logs').delete().in('id', added);
@@ -107,13 +114,35 @@ export default function BatteriesRoutes() {
       },
     });
   };
+  // Compact one-line cards by default on phones; anyone can switch (remembered per browser).
+  const narrow = useMediaQuery('(max-width: 639px)');
+  const [density, setDensity] = useLocalStorage<'auto' | 'compact' | 'detailed'>('teamhub-batteries-density', 'auto');
+  const compact = density === 'auto' ? narrow : density === 'compact';
+  const [dragOver, setDragOver] = useState<ColId | null>(null);
+  // Newest "put on charger" time per battery (logs arrive newest first).
+  const chargingSince = new Map<string, string>();
+  for (const l of logs.data ?? []) if (l.kind === 'charging' && !chargingSince.has(l.battery_id)) chargingSince.set(l.battery_id, l.at);
+  const columns = COLUMNS.filter((c) => c.id !== 'retired' || showRetired).map((c) => {
+    const list = rows.filter((r) => c.states.includes(r.st.state));
+    // On charger: longest on the charger first. Everywhere else: highest voltage first.
+    if (c.id === 'charging') list.sort((x, y) => (chargingSince.get(x.b.id) ?? '').localeCompare(chargingSince.get(y.b.id) ?? ''));
+    else list.sort((x, y) => (y.st.voltage ?? -1) - (x.st.voltage ?? -1) || x.b.label.localeCompare(y.b.label));
+    return { ...c, list };
+  });
+  /** Dropping a card on a column logs the step that puts it there. */
+  const dropTo = (col: ColId, id: string) => {
+    const r = loggable.find((x) => x.b.id === id);
+    if (!r || COLUMNS.find((c) => c.id === col)?.states.includes(r.st.state)) return;
+    if (col === 'robot') return void intoRobot(r.b);
+    if (col === 'needs') return void bulkLog('used', [id]);
+    if (col === 'charging' || col === 'charged') return void bulkLog(col, [id]);
+  };
   return (
     <div>
       <ModuleHeader
         moduleId="batteries"
         actions={
           <>
-            <Switch checked={showRetired} onChange={setShowRetired} label={<span className="text-[12.5px] font-normal">Show retired</span>} />
             {canLogAny && loggable.length > 0 && !selecting && (
               <Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setSwapOut(null)}>
                 Swap battery
@@ -124,11 +153,26 @@ export default function BatteriesRoutes() {
                 Select
               </Button>
             )}
-            {rows.length > 0 && (
-              <Button variant="ghost" icon={<QrCode className="size-4" />} onClick={() => setLabels(true)}>
-                Labels
-              </Button>
-            )}
+            <Button variant="ghost" icon={<CircleHelp className="size-4" />} onClick={openGuide} className="max-sm:hidden">
+              How it works
+            </Button>
+            <Menu
+              trigger={
+                <IconButton label="More options">
+                  <MoreHorizontal className="size-4" />
+                </IconButton>
+              }
+              items={[
+                compact
+                  ? { label: 'Detailed cards', icon: <LayoutGrid className="size-4" />, onSelect: () => setDensity('detailed') }
+                  : { label: 'Compact cards', icon: <Rows3 className="size-4" />, onSelect: () => setDensity('compact') },
+                { label: 'How it works', icon: <CircleHelp className="size-4" />, onSelect: openGuide },
+                ...(rows.length ? [{ label: 'Print QR labels', icon: <QrCode className="size-4" />, onSelect: () => setLabels(true) }] : []),
+                showRetired
+                  ? { label: 'Hide retired', icon: <EyeOff className="size-4" />, onSelect: () => setShowRetired(false) }
+                  : { label: 'Show retired', icon: <Eye className="size-4" />, onSelect: () => setShowRetired(true) },
+              ]}
+            />
             {canManage && (
               <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
                 Add battery
@@ -137,14 +181,57 @@ export default function BatteriesRoutes() {
           </>
         }
       />
-      <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
+      <div className="mx-auto max-w-[100rem] px-4 py-5 sm:px-6">
+        {!guideSeen && canLogAny && !batteries.isLoading && (
+          <Banner
+            className="mb-4"
+            title="New here? Batteries go around a simple loop."
+            action={
+              <div className="flex gap-2">
+                <Button size="sm" variant="primary" onClick={openGuide}>
+                  Show me how
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setGuideSeen(true)}>
+                  Dismiss
+                </Button>
+              </div>
+            }
+          >
+            Needs charging, on the charger, charged, in the robot, used, and around again. A one-minute guide shows which button does what.
+          </Banner>
+        )}
         {batteries.isLoading ? (
           <Spinner />
         ) : !rows.length ? (
           <EmptyState icon={<BatteryCharging />} title="No batteries yet" body={<ModulePurpose moduleId="batteries" compact className="mt-2 text-left" />} action={canManage && <Button onClick={() => setAdding(true)}>Add your batteries</Button>} />
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {rows.map(({ b, st }) => (
+          <div className={`grid items-start gap-3 sm:grid-cols-2 ${showRetired ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
+            {columns.map((col) => (
+              <section
+                key={col.id}
+                aria-label={col.title}
+                className={`min-w-0 rounded-xl bg-bg-subtle p-2 transition-shadow ${dragOver === col.id ? 'ring-2 ring-accent' : ''}`}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+                  e.preventDefault();
+                  setDragOver(col.id);
+                }}
+                onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragOver(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(null);
+                  const id = e.dataTransfer.getData(DRAG_TYPE);
+                  if (id) dropTo(col.id, id);
+                }}
+              >
+                <h2 className="mb-2 flex items-center gap-2 px-1.5 pt-0.5 text-[13px] font-semibold">
+                  <span className={`size-2 rounded-full ${col.dot}`} aria-hidden />
+                  {col.title}
+                  <span className="font-normal text-faint">{col.list.length}</span>
+                </h2>
+                <div className="space-y-2">
+                  {!col.list.length && <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[12px] text-faint max-sm:hidden">{col.empty}</p>}
+                  {col.list.map(({ b, st }) => (
               <BatteryCard
                 key={b.id}
                 b={b}
@@ -159,7 +246,13 @@ export default function BatteriesRoutes() {
                 onSwap={() => setSwapOut(b)}
                 active={activeId === b.id}
                 onActive={(on) => setActiveId((cur) => (on ? b.id : cur === b.id ? null : cur))}
+                compact={compact}
+                chargingSince={chargingSince.get(b.id) ?? null}
+                draggable={!narrow && !selecting && !b.retired && canWith(me, 'batteries.log', b.team_id)}
               />
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         )}
@@ -172,13 +265,13 @@ export default function BatteriesRoutes() {
               </Button>
             )}
             <Button size="sm" variant="primary" icon={<Zap className="size-3.5" />} disabled={!selected.size} onClick={() => bulkLog('charged')}>
-              Charged
+              Mark charged
             </Button>
             <Button size="sm" icon={<PlugZap className="size-3.5" />} disabled={!selected.size} onClick={() => bulkLog('charging')}>
-              On charger
+              Put on charger
             </Button>
             <Button size="sm" disabled={!selected.size} onClick={() => bulkLog('used')}>
-              Used
+              Mark used
             </Button>
             <Button size="sm" variant="ghost" onClick={stopSelecting}>
               Cancel
@@ -204,12 +297,24 @@ export default function BatteriesRoutes() {
           onClose={() => setSwapOut(undefined)}
         />
       )}
+      {guide && <BatteryGuide onClose={() => setGuide(false)} />}
       {labels && <LabelsDialog batteries={rows.filter((r) => !r.b.retired).map((r) => r.b)} onClose={() => setLabels(false)} />}
     </div>
   );
 }
 
 type Row = { b: Battery; st: ReturnType<typeof batteryStatus> };
+
+type ColId = 'needs' | 'charging' | 'charged' | 'robot' | 'retired';
+const DRAG_TYPE = 'application/x-teamhub-battery';
+/** Board columns, in the order a battery moves through them (the same loop as the guide). */
+const COLUMNS: { id: ColId; title: string; states: BatState[]; dot: string; empty: string }[] = [
+  { id: 'needs', title: 'Needs charging', states: ['needs_charge', 'weak', 'unknown'], dot: 'bg-warning', empty: 'Nothing waiting. Nice.' },
+  { id: 'charging', title: 'On charger', states: ['charging'], dot: 'bg-muted', empty: 'Drag a battery here when you plug it in.' },
+  { id: 'charged', title: 'Charged', states: ['charged'], dot: 'bg-success', empty: 'No charged batteries yet.' },
+  { id: 'robot', title: 'In robot', states: ['in_robot'], dot: 'bg-accent', empty: 'Drag a charged battery here, or use Swap battery.' },
+  { id: 'retired', title: 'Retired', states: ['retired'], dot: 'bg-faint', empty: 'No retired batteries.' },
+];
 
 /**
  * Swap battery: pick what goes into the robot. Ready batteries come first (charged, then on the charger), highest
@@ -347,6 +452,9 @@ function BatteryCard({
   onSwap,
   active,
   onActive,
+  compact,
+  chargingSince,
+  draggable,
 }: {
   b: Battery;
   st: ReturnType<typeof batteryStatus>;
@@ -360,6 +468,9 @@ function BatteryCard({
   onSwap: () => void;
   active: boolean;
   onActive: (on: boolean) => void;
+  compact: boolean;
+  chargingSince: string | null;
+  draggable: boolean;
 }) {
   const sb = useSupabase();
   const me = useMe();
@@ -370,8 +481,12 @@ function BatteryCard({
   const [volts, setVolts] = useState('');
   const [note, setNote] = useState('');
   const canLog = canWith(me, 'batteries.log', b.team_id) && !b.retired;
+  // Compact cards open to the full card on tap; a scanned label opens its card too.
+  const [expanded, setExpanded] = useState(highlight);
   useEffect(() => {
-    if (highlight) ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (!highlight) return;
+    setExpanded(true);
+    ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [highlight]);
   const log = async (kind: BatLog['kind'], voltage: number | null = null, n: string | null = null) => {
     const { error } = await sb.from('bat_logs').insert({ battery_id: b.id, kind, voltage, note: n, by: me.id });
@@ -393,15 +508,16 @@ function BatteryCard({
     if (testing === 'tested' && v == null) return toast.error('Enter the voltage');
     if (await log(testing!, v, testing === 'note' ? note.trim() || null : null)) setTesting(null);
   };
+  // Labels are verbs ("Mark charged", not "Charged") so buttons never look like the status badge.
   type Action = { id: string; key: string; label: string; icon?: ReactNode; run: () => unknown };
   const A: Record<string, Action> = {
-    charging: { id: 'charging', key: 'O', label: 'On charger', icon: <PlugZap className="size-3.5" />, run: () => log('charging').then((ok) => ok && toast.success(`${b.label} on the charger`)) },
-    charged: { id: 'charged', key: 'C', label: 'Charged', icon: <Zap className="size-3.5" />, run: charged },
-    in_robot: { id: 'in_robot', key: 'R', label: 'Into robot', icon: <Bot className="size-3.5" />, run: onIntoRobot },
-    used: { id: 'used', key: 'U', label: 'Used', run: () => log('used') },
-    tested: { id: 'tested', key: 'T', label: 'Test', icon: <Gauge className="size-3.5" />, run: openTest },
-    note: { id: 'note', key: 'N', label: 'Note', icon: <StickyNote className="size-3.5" />, run: () => (setNote(''), setTesting('note')) },
-    ...(st.state === 'in_robot' ? { swap: { id: 'swap', key: 'S', label: 'Swap', icon: <ArrowLeftRight className="size-3.5" />, run: onSwap } } : {}),
+    charging: { id: 'charging', key: 'O', label: 'Put on charger', icon: <PlugZap className="size-3.5" />, run: () => log('charging').then((ok) => ok && toast.success(`${b.label} on the charger`)) },
+    charged: { id: 'charged', key: 'C', label: 'Mark charged', icon: <Zap className="size-3.5" />, run: charged },
+    in_robot: { id: 'in_robot', key: 'R', label: 'Put in robot', icon: <Bot className="size-3.5" />, run: onIntoRobot },
+    used: { id: 'used', key: 'U', label: 'Mark used', run: () => log('used') },
+    tested: { id: 'tested', key: 'T', label: 'Test voltage', icon: <Gauge className="size-3.5" />, run: openTest },
+    note: { id: 'note', key: 'N', label: 'Add note', icon: <StickyNote className="size-3.5" />, run: () => (setNote(''), setTesting('note')) },
+    ...(st.state === 'in_robot' ? { swap: { id: 'swap', key: 'S', label: 'Swap out', icon: <ArrowLeftRight className="size-3.5" />, run: onSwap } } : {}),
   };
   // The likely next steps for where the battery is; everything else stays one tap away under "More".
   const mainIds: Record<typeof st.state, string[]> = {
@@ -414,7 +530,7 @@ function BatteryCard({
     retired: [],
   };
   const main = mainIds[st.state].map((id) => A[id]);
-  const more = Object.values(A).filter((a) => !mainIds[st.state].includes(a.id) && a.id !== st.state && a.id !== 'tested');
+  const more = Object.values(A).filter((a) => !mainIds[st.state].includes(a.id) && a.id !== st.state);
   const actions = useRef(A);
   actions.current = A;
   useEffect(() => {
@@ -441,15 +557,69 @@ function BatteryCard({
     toast.success('Log entry removed');
     qc.invalidateQueries({ queryKey: ['batteries'] });
   };
+  const charging = st.state === 'charging';
+  // The column heading already names the status; the badge only appears when it says more (weak, unknown, retired).
+  const extraBadge = st.state === 'weak' || st.state === 'unknown' || st.state === 'retired';
+  const wrap = {
+    ref,
+    className: highlight ? 'rounded-lg ring-2 ring-accent ring-offset-2 ring-offset-bg' : undefined,
+    onMouseEnter: () => onActive(true),
+    onMouseLeave: () => onActive(false),
+    onFocus: () => onActive(true),
+    draggable,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData(DRAG_TYPE, b.id);
+      e.dataTransfer.effectAllowed = 'move';
+    },
+  };
+  if (compact && !expanded) {
+    const [first, ...rest] = [...main, ...more];
+    return (
+      <div {...wrap}>
+        <Card className={`flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-2 ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}>
+          {selecting && canLog && <Checkbox size="lg" checked={selected} onChange={onToggle} label={<span className="sr-only">Select {b.label}</span>} />}
+          <BareButton type="button" onClick={() => setExpanded(true)} className="flex min-w-0 grow basis-32 items-center gap-2 py-1 text-left" title="Show details">
+            <span className="text-[15px] font-semibold">{b.label}</span>
+            {charging && <BatteryCharging className="size-4 shrink-0 text-info motion-safe:animate-pulse" aria-label="Charging" />}
+            {extraBadge && <StatusPill label={L.label} tone={L.tone} />}
+            <span className="tabular truncate text-[12.5px] text-muted">
+              {charging && chargingSince ? (
+                <>
+                  plugged in <RelativeTime date={chargingSince} />
+                </>
+              ) : st.voltage != null ? (
+                `${st.voltage.toFixed(2)} V`
+              ) : st.lastCharged ? (
+                <>
+                  charged <RelativeTime date={st.lastCharged} />
+                </>
+              ) : null}
+            </span>
+          </BareButton>
+          {canLog && !selecting && first && (
+            <div className="ml-auto flex items-center gap-1">
+              <Button size="sm" variant="primary" icon={first.icon} onClick={first.run} title={`${first.label} (${first.key})`} aria-keyshortcuts={first.key}>
+                {first.label}
+              </Button>
+              {rest.length > 0 && (
+                <Menu
+              trigger={
+                <IconButton label={`More actions for ${b.label}`} size="sm">
+                  <ChevronDown className="size-4" />
+                </IconButton>
+              }
+              items={rest.map((a) => ({ label: a.label, icon: a.icon, hint: a.key, onSelect: () => void a.run() }))}
+            />
+              )}
+            </div>
+          )}
+        </Card>
+      </div>
+    );
+  }
   return (
-    <div
-      ref={ref}
-      className={highlight ? 'h-full rounded-lg ring-2 ring-accent ring-offset-2 ring-offset-bg' : 'h-full'}
-      onMouseEnter={() => onActive(true)}
-      onMouseLeave={() => onActive(false)}
-      onFocus={() => onActive(true)}
-    >
-    <Card className="h-full p-4">
+    <div {...wrap}>
+    <Card className={`p-3.5 ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}>
       <div className="flex items-start gap-3">
         {selecting && canLog && <Checkbox size="lg" checked={selected} onChange={onToggle} label={<span className="sr-only">Select {b.label}</span>} />}
         <div className="min-w-0 flex-1">
@@ -458,7 +628,12 @@ function BatteryCard({
             {b.type ?? 'Battery'} · {st.cycles} charge{st.cycles === 1 ? '' : 's'} <TeamBadge teamId={b.team_id} />
           </p>
         </div>
-        <StatusPill label={L.label} tone={L.tone} />
+        {extraBadge && <StatusPill label={L.label} tone={L.tone} />}
+        {compact && (
+          <IconButton label="Show less" size="sm" onClick={() => setExpanded(false)}>
+            <ChevronUp className="size-4" />
+          </IconButton>
+        )}
         {canWith(me, 'batteries.manage', b.team_id) && (
           <IconButton label="Edit battery" size="sm" onClick={onEdit}>
             <MoreHorizontal className="size-4" />
@@ -468,7 +643,11 @@ function BatteryCard({
       <div className="mt-3 flex items-end justify-between gap-2">
         <div className="text-[12.5px] text-muted">
           {st.voltage != null && <p className="tabular text-[20px] font-semibold text-fg">{st.voltage.toFixed(2)} V</p>}
-          {st.lastCharged ? (
+          {charging && chargingSince ? (
+            <p className="flex items-center gap-1 font-medium text-info">
+              <BatteryCharging className="size-3.5 motion-safe:animate-pulse" aria-hidden /> Plugged in <RelativeTime date={chargingSince} />
+            </p>
+          ) : st.lastCharged ? (
             <p>
               Charged <RelativeTime date={st.lastCharged} />
             </p>
@@ -476,25 +655,23 @@ function BatteryCard({
             <p>No charge logged yet</p>
           )}
         </div>
-        <Sparkline values={st.volts.slice(-20)} width={110} height={34} label="Voltage history" />
+        {st.volts.length > 1 && <Sparkline values={st.volts.slice(-20)} width={90} height={32} label="Voltage history" />}
       </div>
+      {charging && <div className="mt-3 h-1 rounded-full bg-info opacity-60 motion-safe:animate-pulse" aria-hidden />}
       {canLog && !selecting && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {main.map((a, i) => (
-            <Button key={a.id} size="sm" variant={i === 0 ? 'primary' : 'secondary'} icon={a.icon} onClick={a.run} title={`${a.label} (${a.key})`} aria-keyshortcuts={a.key}>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {main.slice(0, 1).map((a) => (
+            <Button key={a.id} size="sm" variant="primary" icon={a.icon} onClick={a.run} title={`${a.label} (${a.key})`} aria-keyshortcuts={a.key}>
               {a.label}
             </Button>
           ))}
-          <Button size="sm" onClick={A.tested.run} title="Test (T)" aria-keyshortcuts="T">
-            Test
-          </Button>
           <Menu
             trigger={
               <IconButton label="More actions" size="sm">
                 <ChevronDown className="size-4" />
               </IconButton>
             }
-            items={more.map((a) => ({ label: a.label, icon: a.icon, hint: a.key, onSelect: () => void a.run() }))}
+            items={[...main.slice(1), ...more].map((a) => ({ label: a.label, icon: a.icon, hint: a.key, onSelect: () => void a.run() }))}
           />
         </div>
       )}
