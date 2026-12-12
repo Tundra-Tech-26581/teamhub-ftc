@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, Eye, Minus, Pencil, Trash2, TrendingDown, TrendingUp, Trophy } from 'lucide-react';
-import { Badge, Banner, Button, Card, CardHeader, DataTable, Dialog, EmptyState, FormRenderer, IconButton, Input, MiniBarChart, RelativeTime, Sparkline, StatTile, cn, toast, useConfirm, type FieldDef, type FormValues } from '@teamhub/ui';
+import { Badge, Banner, Button, Card, CardHeader, DataTable, Dialog, EmptyState, FormRenderer, IconButton, Input, MiniBarChart, RelativeTime, Select, Sparkline, StatTile, cn, toast, useConfirm, useMediaQuery, type FieldDef, type FormValues } from '@teamhub/ui';
 import { awardLabel, canWith, friendlyError, ftcscoutTeamUrl, ordinal, PersonName, useMe, useSupabase } from '@teamhub/sdk';
 import { coverage, highlights, matchHistory, mean, stdev, trend } from '../insights';
 import type { EventContext } from './event';
@@ -27,6 +27,12 @@ export function Insights({ ctx, stats, onTeam, compare, setCompare }: { ctx: Eve
     [ctx.teams, ctx.matches, stats],
   );
   const cov = coverage(ctx.teams.map((t) => t.number), stats.scoutedCounts, ctx.matches, ctx.ours[0]);
+  const phone = useMediaQuery('(max-width: 639px)');
+  const avgText = (n: number, f: FieldDef) => {
+    const v = stats.teamAvg.get(n)?.[f.id];
+    return v == null ? null : f.type === 'checkbox' ? `${Math.round(v * 100)}%` : v.toFixed(1);
+  };
+  const toggleCompare = (n: number) => setCompare(compare.includes(n) ? compare.filter((x) => x !== n) : [...compare, n].slice(-3));
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -54,6 +60,9 @@ export function Insights({ ctx, stats, onTeam, compare, setCompare }: { ctx: Eve
         </Card>
       )}
       {compare.length > 0 && <Compare ctx={ctx} stats={stats} teams={compare} onClear={() => setCompare([])} />}
+      {phone ? (
+        <PhoneTeamList rows={rows} ctx={ctx} stats={stats} onTeam={onTeam} compare={compare} toggleCompare={toggleCompare} avgText={avgText} />
+      ) : (
       <DataTable
         rows={rows}
         keyOf={(r) => r.t.number}
@@ -76,7 +85,12 @@ export function Insights({ ctx, stats, onTeam, compare, setCompare }: { ctx: Eve
           { id: 'trend', header: 'Trend', align: 'center', sort: (r) => r.slope ?? 0, cell: (r) => <TrendIcon slope={r.slope} /> },
           ...fields.slice(0, 4).map((f) => ({
             id: f.id,
-            header: f.label,
+            // Questions can be long: keep the column narrow, full text on hover.
+            header: (
+              <span className="block max-w-[9rem] truncate" title={f.label}>
+                {f.label}
+              </span>
+            ),
             align: 'right' as const,
             sort: (r: (typeof rows)[number]) => stats.teamAvg.get(r.t.number)?.[f.id] ?? -1,
             cell: (r: (typeof rows)[number]) => {
@@ -92,16 +106,126 @@ export function Insights({ ctx, stats, onTeam, compare, setCompare }: { ctx: Eve
             id: 'cmp',
             header: '',
             cell: (r) => (
-              <button className={cn('text-[12px] font-medium', compare.includes(r.t.number) ? 'text-accent' : 'text-muted hover:text-fg')} onClick={() => setCompare(compare.includes(r.t.number) ? compare.filter((x) => x !== r.t.number) : [...compare, r.t.number].slice(-3))}>
+              <button className={cn('text-[12px] font-medium whitespace-nowrap', compare.includes(r.t.number) ? 'text-accent' : 'text-muted hover:text-fg')} onClick={() => toggleCompare(r.t.number)}>
                 {compare.includes(r.t.number) ? <><Check className="inline size-3.5" aria-hidden /> Comparing</> : 'Compare'}
               </button>
             ),
           },
         ]}
       />
+      )}
       <p className="text-[11.5px] text-faint">
         Consistency = spread of the team's alliance scores; trend = change per match through the event; green/red = 25% above/below the event average in your scouting; pick score combines OPR and every scouted number.
       </p>
+    </div>
+  );
+}
+
+type InsightRow = { t: EventContext['teams'][number]; avg: number | null; sd: number | null; slope: number | null; n: number; score: number | null };
+
+/** Insights on a phone: one card per team, sorted by what you pick, instead of a 12-column table. */
+function PhoneTeamList({
+  rows,
+  ctx,
+  stats,
+  onTeam,
+  compare,
+  toggleCompare,
+  avgText,
+}: {
+  rows: InsightRow[];
+  ctx: EventContext;
+  stats: ReturnType<typeof useScoutingStats>;
+  onTeam: (n: number) => void;
+  compare: number[];
+  toggleCompare: (n: number) => void;
+  avgText: (n: number, f: FieldDef) => string | null;
+}) {
+  const [by, setBy] = useState('score');
+  const key = (r: InsightRow): number => {
+    if (by === 'rank') return -(r.t.stats?.rank ?? 999);
+    if (by === 'opr') return r.t.stats?.opr?.totalPointsNp ?? -999;
+    if (by === 'scouted') return -r.n;
+    if (by === 'score') return r.score ?? -999;
+    return stats.teamAvg.get(r.t.number)?.[by] ?? -999;
+  };
+  const sorted = [...rows].sort((a, b) => key(b) - key(a) || a.t.number - b.t.number);
+  const shown = stats.fields.filter((f) => f.type !== 'text').slice(0, 4);
+  if (!rows.length) return <EmptyState title="No teams yet" body="Pick an event that's on FTCScout, or add its team list." />;
+  return (
+    <div className="space-y-2">
+      <label className="flex items-center gap-2 text-[13px] text-muted">
+        Sort by
+        <Select value={by} onChange={(e) => setBy(e.target.value)} className="h-9 min-w-0 flex-1" aria-label="Sort teams by">
+          <option value="score">Pick score</option>
+          <option value="rank">Rank</option>
+          <option value="opr">OPR</option>
+          <option value="scouted">Fewest scouted</option>
+          {stats.fields
+            .filter((f) => f.type !== 'text')
+            .map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+        </Select>
+      </label>
+      <ul className="space-y-2">
+        {sorted.map((r) => {
+          const e = stats.eventAvg;
+          return (
+            <li key={r.t.number} className={cn('rounded-xl border border-border bg-surface p-3', ctx.ours.includes(r.t.number) && 'border-accent/60')}>
+              <div className="flex items-start gap-2">
+                <button className="min-w-0 flex-1 text-left" onClick={() => onTeam(r.t.number)}>
+                  <span className={cn('font-semibold tabular', ctx.ours.includes(r.t.number) && 'text-accent')}>{r.t.number}</span>{' '}
+                  <span className="text-[13px] text-muted">{r.t.name}</span>
+                  <span className="mt-0.5 block text-[12.5px] text-muted">
+                    {r.t.stats?.rank ? `Rank ${r.t.stats.rank}` : 'Not ranked'}
+                    {r.t.stats?.opr && ` · OPR ${r.t.stats.opr.totalPointsNp.toFixed(1)}`}
+                    {r.sd != null && ` · ±${r.sd.toFixed(0)}`} <TrendIcon slope={r.slope} />
+                  </span>
+                </button>
+                <div className="shrink-0 text-right">
+                  <p className={cn('tabular text-[15px] font-semibold', r.score != null && r.score > 0.5 && 'text-success', r.score != null && r.score < -0.5 && 'text-danger')}>
+                    {r.score == null ? '–' : `${r.score > 0 ? '+' : ''}${r.score.toFixed(2)}`}
+                  </p>
+                  <p className="text-[11px] text-faint">pick score</p>
+                </div>
+              </div>
+              {r.n > 0 ? (
+                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
+                  {shown.map((f) => {
+                    const v = stats.teamAvg.get(r.t.number)?.[f.id];
+                    const ev = e[f.id];
+                    return (
+                      <div key={f.id} className="min-w-0">
+                        <dt className="truncate text-muted" title={f.label}>
+                          {f.label}
+                        </dt>
+                        <dd className={cn('tabular font-medium', v != null && ev && v >= ev * 1.25 && 'text-success', v != null && ev && v <= ev * 0.75 && 'text-danger')}>
+                          {avgText(r.t.number, f) ?? '–'}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              ) : (
+                <p className="mt-2 text-[12.5px] text-warning">Not scouted yet</p>
+              )}
+              <div className="mt-2 flex items-center gap-3 text-[12.5px]">
+                <span className="text-muted">Scouted {r.n}×</span>
+                <span className="flex-1" />
+                <button className={cn('font-medium', compare.includes(r.t.number) ? 'text-accent' : 'text-muted')} onClick={() => toggleCompare(r.t.number)}>
+                  {compare.includes(r.t.number) ? <><Check className="inline size-3.5" aria-hidden /> Comparing</> : 'Compare'}
+                </button>
+                <button className="font-medium text-accent" onClick={() => onTeam(r.t.number)}>
+                  Details
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -126,8 +250,8 @@ function Compare({ ctx, stats, teams, onClear }: { ctx: EventContext; stats: Ret
             <tr>
               <th />
               {teams.map((n) => (
-                <th key={n} className="px-2 text-left">
-                  {n} <span className="font-normal text-muted">{t(n)?.name}</span>
+                <th key={n} className="px-2 text-left align-bottom">
+                  {n} <span className="block text-[12px] font-normal text-muted">{t(n)?.name}</span>
                 </th>
               ))}
             </tr>
@@ -135,9 +259,9 @@ function Compare({ ctx, stats, teams, onClear }: { ctx: EventContext; stats: Ret
           <tbody className="divide-y divide-border">
             {rows.map(([label, get]) => (
               <tr key={label}>
-                <td className="py-1 text-muted">{label}</td>
+                <td className="min-w-[8rem] py-1 pr-2 text-muted">{label}</td>
                 {teams.map((n) => (
-                  <td key={n} className="tabular px-2">
+                  <td key={n} className="tabular whitespace-nowrap px-2">
                     {get(n)}
                   </td>
                 ))}
@@ -161,7 +285,6 @@ export function TeamProfile({ n, ctx, stats, templates, onClose }: { n: number; 
   const hl = highlights(stats.fields, stats.teamAvg.get(n) ?? {}, stats.eventAvg);
   const entries = stats.byTeam.get(n) ?? [];
   const awards = ctx.awards.filter((a) => a.teamNumber === n);
-  const textFields = [...templates.flatMap((x) => x.fields)].filter((f) => f.type === 'text');
   const upcoming = ctx.matches.filter((m) => !m.hasBeenPlayed && m.teams.some((x) => x.teamNumber === n)).sort((a, b) => a.id - b.id);
   const [editing, setEditing] = useState<{ e: Entry; fields: FieldDef[] } | null>(null);
   return (
@@ -236,49 +359,40 @@ export function TeamProfile({ n, ctx, stats, templates, onClose }: { n: number; 
             </div>
           </Card>
         )}
-        <section className="space-y-2">
-          <h3 className="text-[12px] font-semibold uppercase tracking-wider text-faint">Scouting entries ({entries.length})</h3>
-          {!entries.length && <Banner tone="info">Nobody has scouted this team yet{upcoming[0] ? `. They play ${upcoming[0].tournamentLevel === 'Quals' ? `Q${upcoming[0].matchNum}` : 'soon'}` : ''}.</Banner>}
-          {entries.map((e) => {
-            const tf = templates.find((x) => x.id === e.template_id)?.fields ?? [];
-            return (
-              <div key={e.id} className="rounded-md border border-border p-3 text-[13px]">
-                <div className="mb-1 flex items-center gap-2">
+        <ScoutedAnswers entries={entries} templates={templates} upcoming={upcoming[0] ? (upcoming[0].tournamentLevel === 'Quals' ? `Q${upcoming[0].matchNum}` : 'soon') : null} />
+        {entries.length > 0 && (
+          <details className="rounded-lg border border-border">
+            <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">Edit or delete an entry ({entries.length})</summary>
+            <ul className="divide-y divide-border border-t border-border">
+              {entries.map((e) => (
+                <li key={e.id} className="flex items-center gap-2 px-3 py-1.5 text-[13px]">
                   <Badge>{e.kind === 'pit' ? 'Pit' : e.match_label ?? 'Match'}</Badge>
-                  <span className="text-muted">
+                  <span className="min-w-0 flex-1 truncate text-muted">
                     <PersonName id={e.scout} /> · <RelativeTime date={e.created_at} />
                   </span>
                   {(e.scout === me.id || canWith(me, 'scouting.delete_entries')) && (
-                    <IconButton label="Edit entry" size="sm" className="ml-auto" onClick={() => setEditing({ e, fields: tf })}>
-                      <Pencil className="size-3.5" />
-                    </IconButton>
+                    <>
+                      <IconButton label="Edit entry" size="sm" onClick={() => setEditing({ e, fields: templates.find((x) => x.id === e.template_id)?.fields ?? [] })}>
+                        <Pencil className="size-3.5" />
+                      </IconButton>
+                      <IconButton
+                        label="Delete entry"
+                        size="sm"
+                        onClick={async () => {
+                          if (!(await confirm({ title: 'Delete this entry?', danger: true, confirmLabel: 'Delete' }))) return;
+                          await sb.from('sct_entries').delete().eq('id', e.id);
+                          qc.invalidateQueries({ queryKey: ['scouting', 'entries'] });
+                        }}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </IconButton>
+                    </>
                   )}
-                  {(e.scout === me.id || canWith(me, 'scouting.delete_entries')) && (
-                    <IconButton
-                      label="Delete entry"
-                      size="sm"
-                      onClick={async () => {
-                        if (!(await confirm({ title: 'Delete this entry?', danger: true, confirmLabel: 'Delete' }))) return;
-                        await sb.from('sct_entries').delete().eq('id', e.id);
-                        qc.invalidateQueries({ queryKey: ['scouting', 'entries'] });
-                      }}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </IconButton>
-                  )}
-                </div>
-                <dl className="grid grid-cols-[max-content_1fr] gap-x-3 max-lg:grid-cols-[max-content_minmax(0,1fr)] gap-y-0.5">
-                  {tf.map((f) => (
-                    <div key={f.id} className="contents">
-                      <dt className="text-muted">{f.label}</dt>
-                      <dd className={textFields.some((x) => x.id === f.id) ? 'whitespace-pre-wrap' : ''}>{fmt(e.data[f.id])}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            );
-          })}
-        </section>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <a href={ftcscoutTeamUrl(n)} target="_blank" rel="noreferrer" className="text-[12.5px] text-accent hover:underline">
           Full history on FTCScout <ExternalLink className="inline size-3" aria-hidden />
         </a>
@@ -287,6 +401,100 @@ export function TeamProfile({ n, ctx, stats, templates, onClose }: { n: number; 
     </Dialog>
   );
 }
+
+/**
+ * Everything scouts wrote about one team, laid out for reading on a phone: each question once with its answer in every
+ * scouted match (and the average), all written notes together, and the pit interview with each answer under its question.
+ */
+function ScoutedAnswers({ entries, templates, upcoming }: { entries: Entry[]; templates: Template[]; upcoming: string | null }) {
+  const fieldsOf = (e: Entry) => templates.find((x) => x.id === e.template_id)?.fields ?? [];
+  const matchEntries = entries.filter((e) => e.kind === 'match').sort((a, b) => matchNo(a) - matchNo(b));
+  const pitEntries = entries.filter((e) => e.kind === 'pit');
+  const fields: FieldDef[] = [];
+  for (const e of matchEntries) for (const f of fieldsOf(e)) if (!fields.some((x) => x.id === f.id)) fields.push(f);
+  const notes = entries.flatMap((e) =>
+    fieldsOf(e)
+      .filter((f) => f.type === 'text' && typeof e.data[f.id] === 'string' && (e.data[f.id] as string).trim())
+      .map((f) => ({ e, f, text: (e.data[f.id] as string).trim() })),
+  );
+  const textCount = new Set(notes.map((x) => x.f.id)).size;
+  if (!entries.length)
+    return <Banner tone="info">Nobody has scouted this team yet{upcoming ? `. They play ${upcoming}` : ''}.</Banner>;
+  return (
+    <>
+      {matchEntries.length > 0 && fields.some((f) => f.type !== 'text') && (
+        <Card>
+          <CardHeader title="Scouted, match by match" subtitle={`${matchEntries.length} match${matchEntries.length === 1 ? '' : 'es'}`} />
+          <div className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 pb-4 sm:grid-cols-2">
+            {fields
+              .filter((f) => f.type !== 'text')
+              .map((f) => {
+                const vals = matchEntries.map((e) => ({ e, v: e.data[f.id] })).filter((x) => x.v != null && x.v !== '');
+                const nums = vals.map((x) => (typeof x.v === 'boolean' ? (x.v ? 1 : 0) : typeof x.v === 'number' ? x.v : null)).filter((x): x is number => x != null);
+                const avg = nums.length > 1 ? mean(nums) : null;
+                return (
+                  <div key={f.id} className="min-w-0 text-[13px]">
+                    <p className="text-[12.5px] text-muted">{f.label}</p>
+                    <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                      {vals.length ? (
+                        vals.map(({ e, v }) => (
+                          <span key={e.id} className="whitespace-nowrap">
+                            <span className="text-[11.5px] text-faint">{e.match_label ?? '?'}</span> <span className="font-medium tabular">{fmt(v)}</span>
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-faint">–</span>
+                      )}
+                      {avg != null && (
+                        <span className="whitespace-nowrap text-[12px] text-muted">
+                          avg {f.type === 'checkbox' ? `${Math.round(avg * 100)}%` : avg.toFixed(1)}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                );
+              })}
+          </div>
+        </Card>
+      )}
+      {notes.length > 0 && (
+        <Card>
+          <CardHeader title="Notes" subtitle="What scouts wrote, newest first" />
+          <ul className="space-y-2.5 px-4 pb-4 text-[13.5px]">
+            {[...notes].reverse().map(({ e, f, text }) => (
+              <li key={e.id + f.id} className="min-w-0">
+                <p className="text-[12px] text-muted">
+                  <Badge>{e.kind === 'pit' ? 'Pit' : e.match_label ?? 'Match'}</Badge> <PersonName id={e.scout} />
+                  {textCount > 1 && <> · {f.label}</>}
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap break-words">{text}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {pitEntries.map((e) => {
+        const shown = fieldsOf(e).filter((f) => f.type !== 'text');
+        if (!shown.length) return null;
+        return (
+          <Card key={e.id}>
+            <CardHeader title="Pit interview" subtitle={<><PersonName id={e.scout} /> · <RelativeTime date={e.created_at} /></>} />
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 px-4 pb-4 text-[13.5px] sm:grid-cols-2">
+              {shown.map((f) => (
+                <div key={f.id} className="min-w-0">
+                  <dt className="text-[12.5px] text-muted">{f.label}</dt>
+                  <dd className="break-words font-medium">{fmt(e.data[f.id])}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
+const matchNo = (e: Entry) => Number(/^Q(\d+)$/i.exec(e.match_label ?? '')?.[1] ?? 9999);
 
 /** Fix a submitted scouting answer (the scout who entered it, or people who can delete entries). */
 function EditEntry({ entry, fields, onClose }: { entry: Entry; fields: FieldDef[]; onClose: () => void }) {

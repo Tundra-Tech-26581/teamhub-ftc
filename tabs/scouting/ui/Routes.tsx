@@ -35,7 +35,6 @@ export default function ScoutingRoutes() {
     <div>
       <ModuleHeader
         moduleId="scouting"
-        subtitle={event ? ctx.name : undefined}
         actions={
           <Button variant="ghost" icon={<CircleHelp className="size-4" />} onClick={openGuide}>
             How it works

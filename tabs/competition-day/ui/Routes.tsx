@@ -100,7 +100,7 @@ function EventChooser({ teamId, teamNumber, active }: { teamId: string; teamNumb
   return (
     <Select
       value={active?.event_code ?? ''}
-      className="w-72"
+      className="w-72 max-sm:w-full"
       aria-label="Active event"
       onChange={async (e) => {
         const code = e.target.value;
@@ -136,8 +136,19 @@ function Live({ active, teamNumber }: { active: Active; teamNumber: number }) {
   const ev = useLiveEvent(active);
   const e = ev.data;
   if (ev.isLoading) return <Spinner />;
-  if (!e) return <Banner tone="warning" title="FTCScout doesn't have this event yet">Results, schedule and rankings appear here as soon as they're published. Pit notes work now.<PitNotes active={active} /></Banner>;
-  const ours = e.matches.filter((m) => m.teams.some((t) => t.teamNumber === teamNumber)).sort((a, b) => a.id - b.id);
+  const ours = (e?.matches ?? []).filter((m) => m.teams.some((t) => t.teamNumber === teamNumber)).sort((a, b) => a.id - b.id);
+  // Tundra Tech customization (CUSTOMIZATIONS.md): many events publish nothing to FTCScout until afterwards. Then the
+  // schedule typed in from the paper in Scouting shows here instead (competition-day+scouting integration).
+  if (!e || !ours.length)
+    return (
+      <div className="space-y-4">
+        <Slot name="competition-day.no-ftcscout" props={{ eventCode: active.event_code, teamNumber }} />
+        <Banner tone="info" title={e ? 'Our schedule isn’t on FTCScout yet' : 'FTCScout doesn’t have this event yet'}>
+          Results and rankings appear here as soon as they’re published. Pit notes work now.
+        </Banner>
+        <PitNotes active={active} />
+      </div>
+    );
   const next = ours.find((m) => !m.hasBeenPlayed);
   const us = e.teams.find((t) => t.teamNumber === teamNumber);
   const stat = (n: number) => e.teams.find((t) => t.teamNumber === n);
@@ -160,25 +171,25 @@ function Live({ active, teamNumber }: { active: Active; teamNumber: number }) {
       </div>
       {next ? (
         <Card className={cn('p-4', ourAlliance === 'Red' ? 'border-red-500/50' : 'border-blue-500/50')}>
-          <div className="flex flex-wrap items-center gap-3">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="shrink-0">
               <p className="text-[12px] font-semibold uppercase tracking-wider text-faint">Next match</p>
               <p className="text-[32px] font-bold leading-none">{matchLabel(next)}</p>
               <p className="mt-1 text-[13px] text-muted">
                 {est ? <Countdown to={est} /> : 'Time not published'} {est && <Badge>estimate</Badge>} · we're <strong className={ourAlliance === 'Red' ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'}>{ourAlliance}</strong>
               </p>
             </div>
-            <div className="grid flex-1 grid-cols-2 gap-3 text-[13px]">
+            <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 text-[13px] sm:gap-3">
               {(['Red', 'Blue'] as const).map((side) => (
-                <div key={side} className={cn('rounded-md p-2', side === 'Red' ? 'bg-red-500/10' : 'bg-blue-500/10')}>
+                <div key={side} className={cn('min-w-0 rounded-md p-2', side === 'Red' ? 'bg-red-500/10' : 'bg-blue-500/10')}>
                   <p className="mb-1 text-[11.5px] font-semibold uppercase">{side === ourAlliance ? 'With us' : 'Against us'}</p>
                   {next.teams
                     .filter((t) => t.alliance === side)
                     .map((t) => {
                       const s = stat(t.teamNumber);
                       return (
-                        <p key={t.teamNumber} className={cn(t.teamNumber === teamNumber && 'font-semibold')}>
-                          {t.teamNumber} <span className="text-muted">{s?.team.name}</span>
+                        <p key={t.teamNumber} className={cn('mt-1 first-of-type:mt-0', t.teamNumber === teamNumber && 'font-semibold')}>
+                          <span className="tabular">{t.teamNumber}</span> <span className="block truncate text-[12px] text-muted sm:inline sm:text-[13px]">{s?.team.name}</span>
                           <span className="block text-[11.5px] text-faint">
                             {s?.stats?.rank ? `rank ${s.stats.rank} · ` : ''}
                             {s?.stats?.opr ? `OPR ${s.stats.opr.totalPointsNp.toFixed(1)}` : 'no matches yet'}
@@ -224,16 +235,20 @@ function Live({ active, teamNumber }: { active: Active; teamNumber: number }) {
               const est2 = !m.hasBeenPlayed ? estimate(m, e.matches) : null;
               return (
                 <li key={m.id} className="flex items-center gap-3 py-2">
-                  <span className="w-12 font-semibold">{matchLabel(m)}</span>
-                  <span className="flex-1 text-muted">
-                    with {m.teams.filter((t) => t.alliance === m.teams.find((x) => x.teamNumber === teamNumber)!.alliance && t.teamNumber !== teamNumber).map((t) => t.teamNumber).join(', ')}
+                  <span className="w-12 shrink-0 font-semibold">{matchLabel(m)}</span>
+                  <span className="min-w-0 flex-1 text-muted">
+                    <span className={side === 'red' ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'}>{side === 'red' ? 'Red' : 'Blue'}</span> with{' '}
+                    {m.teams.filter((t) => t.alliance === m.teams.find((x) => x.teamNumber === teamNumber)!.alliance && t.teamNumber !== teamNumber).map((t) => t.teamNumber).join(', ')}
+                    <span className="block text-[12px] text-faint sm:inline">
+                      {' '}vs {m.teams.filter((t) => t.alliance !== m.teams.find((x) => x.teamNumber === teamNumber)!.alliance).map((t) => t.teamNumber).join(', ')}
+                    </span>
                   </span>
                   {m.hasBeenPlayed && s != null ? (
-                    <span className={cn('tabular font-semibold', s > o! ? 'text-success' : s < o! ? 'text-danger' : '')}>
+                    <span className={cn('tabular shrink-0 font-semibold', s > o! ? 'text-success' : s < o! ? 'text-danger' : '')}>
                       {s}–{o} {s > o! ? 'W' : s < o! ? 'L' : 'T'}
                     </span>
                   ) : (
-                    <span className="text-[12px] text-faint">{est2 ? `~${formatTime(est2)} (est.)` : 'scheduled'}</span>
+                    <span className="shrink-0 text-[12px] text-faint">{est2 ? `~${formatTime(est2)} (est.)` : 'scheduled'}</span>
                   )}
                 </li>
               );

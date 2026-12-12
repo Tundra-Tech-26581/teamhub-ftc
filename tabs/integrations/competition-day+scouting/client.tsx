@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ComponentProps } from 'react';
 import { useNavigate } from 'react-router';
 import { ScanSearch } from 'lucide-react';
 import { Button } from '@teamhub/ui';
@@ -38,5 +39,18 @@ function ScoutThisMatch({ match, eventCode }: { match: FtcMatch; eventCode: stri
   );
 }
 
-const client: IntegrationClient = { id: 'competition-day+scouting', slots: { 'competition-day.match': ScoutThisMatch } };
+// Our schedule from the paper (Scouting) when FTCScout has nothing; loads only on Competition Day.
+const PaperSchedule = lazy(() => import('./schedule'));
+
+const client: IntegrationClient = {
+  id: 'competition-day+scouting',
+  slots: {
+    'competition-day.match': ScoutThisMatch,
+    'competition-day.no-ftcscout': (p: ComponentProps<typeof PaperSchedule>) => (
+      <Suspense fallback={null}>
+        <PaperSchedule {...p} />
+      </Suspense>
+    ),
+  },
+};
 export default client;

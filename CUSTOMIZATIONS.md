@@ -182,3 +182,25 @@ to know what to keep when combining an update with these changes.
   `ui/NextMatch.tsx` (new), `ui/Schedule.tsx`, `ui/event.ts`, `ui/Routes.tsx`, `ui/Guide.tsx`, `README.md`.
 - **Undo:** set both minutes to 0 and untick rank notifications in the wizard; or restore the files (the migrations
   stay; the cron jobs stop doing anything without times).
+
+## Competition data readable on phones (`tabs/scouting/`, `tabs/competition-day/`), added December 2026
+
+- **What:** a team's scouting details no longer squeeze answers into a column a few pixels wide (one letter per line):
+  answers are shown question by question with each match's value and the average, notes are collected in one list,
+  and the pit interview puts each answer under its question; editing/deleting entries moved to a short list. Insights
+  on a phone is a sortable list of team cards (the table stays on wider screens, with long questions trimmed in its
+  headers). Rankings hide two columns on phones. Competition Day's next-match card stacks on phones instead of
+  squeezing the alliances, "Our matches" shows opponents, and when FTCScout has nothing for the event it shows our
+  matches from Scouting's paper schedule (integration `competition-day+scouting`, slot `competition-day.no-ftcscout`).
+- **Shared fixes:** `packages/ui/src/lists.tsx` (DataTable: the wide phone column is the first text column, not
+  column 0, which left an empty "#" column), `packages/ui/src/charts.tsx` (MiniBarChart bars were always 2px; now
+  drawn to height with their values), `dashboard/src/core/people/Profile.tsx` (profile fields stack on phones and
+  long field names wrap instead of squeezing the answer).
+- **Test:** `tools/tests/e2e/scouting-layout.spec.ts` (with `scouting-fixture.ts`) walks Scouting's screens, a team's
+  details and Competition Day on a phone and a tablet, and fails if any text is broken into lines of 4 characters or
+  fewer.
+- **Files:** `tabs/scouting/ui/Insights.tsx`, `EventView.tsx`, `Routes.tsx`, `NextMatch.tsx`;
+  `tabs/competition-day/ui/Routes.tsx`; `tabs/integrations/competition-day+scouting/` (`client.tsx`, `schedule.tsx`
+  new, `integration.ts`). No database change.
+- **Undo:** restore those files from before this change.
+

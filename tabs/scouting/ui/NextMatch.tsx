@@ -130,7 +130,7 @@ export function NextMatch({ ctx }: { ctx: EventContext }) {
         )}
         {late >= 3 && <span className="text-warning">running {late} min late</span>}
         {late <= -3 && <span>running {-late} min early</span>}
-        <span className="basis-full text-[11.5px] sm:basis-auto">Tap › when a new match starts: it keeps match times and notifications on track.</span>
+        {canScout && <span className="basis-full text-[11.5px] text-faint sm:basis-auto">Tap › as each match starts to keep times on track.</span>}
       </div>
     </div>
   );

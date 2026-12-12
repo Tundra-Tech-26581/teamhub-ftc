@@ -118,13 +118,13 @@ function ProfileFieldsCard({ p, canTeams }: { p: PersonInfo; canTeams: boolean }
   return (
     <Card>
       <CardHeader title="Profile" action={canEdit && <EditPersonButton p={p} canTeams={canTeams} />} />
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 max-lg:grid-cols-[max-content_minmax(0,1fr)] gap-y-2 px-4 pb-4 text-[13.5px]">
+      <dl className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 pb-4 text-[13.5px] max-sm:grid-cols-1 max-sm:gap-y-0">
         {fields.map((f) => (
             <div key={f.id} className="contents">
-              <dt className="flex items-center gap-1 text-muted">
+              <dt className="flex max-w-[16rem] items-center gap-1 text-muted max-sm:mt-2 max-sm:max-w-none max-sm:text-[12.5px]">
                 {f.label} {f.private && <Lock className="size-3 text-warning" aria-label={f.level === 'leaders' ? 'Team leaders only' : 'Mentors only'} />}
               </dt>
-              <dd>{fieldValue(f, p.details, hidden) || <span className="text-faint">–</span>}</dd>
+              <dd className="min-w-0 break-words">{fieldValue(f, p.details, hidden) || <span className="text-faint">–</span>}</dd>
             </div>
           ))}
       </dl>

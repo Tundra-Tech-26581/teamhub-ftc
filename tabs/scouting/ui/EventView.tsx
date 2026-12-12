@@ -74,16 +74,16 @@ export function EventView({ ctx, stats, onTeam }: { ctx: EventContext; stats: Re
               header: 'Team',
               sort: (t) => t.number,
               cell: (t) => (
-                <button className={cn('text-left hover:underline', ctx.ours.includes(t.number) && 'font-semibold text-accent')} onClick={() => onTeam(t.number)}>
-                  {t.number} <span className="text-muted">{t.name}</span>
+                <button className={cn('text-left leading-snug hover:underline', ctx.ours.includes(t.number) && 'font-semibold text-accent')} onClick={() => onTeam(t.number)}>
+                  <span className="tabular">{t.number}</span> <span className="text-muted max-sm:block max-sm:text-[12px]">{t.name}</span>
                 </button>
               ),
             },
             { id: 'rp', header: 'RP', align: 'right', sort: (t) => t.stats?.rp ?? -1, cell: (t) => t.stats?.rp?.toFixed(2) ?? '–' },
-            { id: 'rec', header: 'W-L-T', align: 'right', sort: (t) => t.stats?.wins ?? -1, cell: (t) => (t.stats ? `${t.stats.wins}-${t.stats.losses}-${t.stats.ties}` : '–') },
+            { id: 'rec', header: 'W-L-T', align: 'right', className: 'whitespace-nowrap', sort: (t) => t.stats?.wins ?? -1, cell: (t) => (t.stats ? `${t.stats.wins}-${t.stats.losses}-${t.stats.ties}` : '–') },
             { id: 'opr', header: 'OPR', align: 'right', sort: (t) => t.stats?.opr?.totalPointsNp ?? -1, cell: (t) => t.stats?.opr?.totalPointsNp.toFixed(1) ?? '–' },
-            { id: 'avg', header: 'Avg', align: 'right', sort: (t) => t.stats?.avg?.totalPointsNp ?? -1, cell: (t) => t.stats?.avg?.totalPointsNp.toFixed(1) ?? '–' },
-            { id: 'mp', header: 'Played', align: 'right', cell: (t) => t.stats?.qualMatchesPlayed ?? 0 },
+            { id: 'avg', header: 'Avg', align: 'right', className: 'max-sm:hidden', sort: (t) => t.stats?.avg?.totalPointsNp ?? -1, cell: (t) => t.stats?.avg?.totalPointsNp.toFixed(1) ?? '–' },
+            { id: 'mp', header: 'Played', align: 'right', className: 'max-sm:hidden', cell: (t) => t.stats?.qualMatchesPlayed ?? 0 },
             {
               id: 'score',
               header: 'Pick score',

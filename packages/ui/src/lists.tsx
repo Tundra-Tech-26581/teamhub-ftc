@@ -231,13 +231,16 @@ export function DataTable<T>({
       })
     : rows;
   if (!rows.length && empty) return <>{empty}</>;
+  // Tundra Tech customization (CUSTOMIZATIONS.md): the wide phone column goes to the first text column (the name),
+  // not to column 0, which is often a number like "#" or "Rank".
+  const first = Math.max(0, columns.findIndex((c) => !c.align));
   return (
     <div className={cn('relative overflow-x-auto rounded-lg border border-border bg-surface', className)}>
       <table className="w-full text-[13px]">
         <thead>
           <tr className="border-b border-border bg-bg-subtle/60 text-left">
             {columns.map((c, i) => (
-              <th key={c.id} scope="col" className={cn('px-3 py-2 font-medium text-muted whitespace-nowrap', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', phoneMin(i, c.align), c.className)}>
+              <th key={c.id} scope="col" className={cn('px-3 py-2 font-medium text-muted whitespace-nowrap', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', phoneMin(i, first, c.align), c.className)}>
                 {c.sort ? (
                   <button
                     type="button"
@@ -258,7 +261,7 @@ export function DataTable<T>({
           {sorted.map((r) => (
             <tr key={keyOf(r)} className="hover:bg-bg-subtle/50">
               {columns.map((c, i) => (
-                <td key={c.id} className={cn('px-3 py-2 align-middle', c.align === 'right' && 'text-right tabular', c.align === 'center' && 'text-center', phoneMin(i, c.align), c.className)}>
+                <td key={c.id} className={cn('px-3 py-2 align-middle', c.align === 'right' && 'text-right tabular', c.align === 'center' && 'text-center', phoneMin(i, first, c.align), c.className)}>
                   {c.cell(r)}
                 </td>
               ))}
@@ -271,4 +274,4 @@ export function DataTable<T>({
 }
 
 /** Phones: text columns keep a readable width and the table scrolls sideways in its card instead of squeezing them. */
-const phoneMin = (i: number, align?: 'right' | 'center') => (i === 0 ? 'max-sm:min-w-40' : !align && 'max-sm:min-w-28');
+const phoneMin = (i: number, first: number, align?: 'right' | 'center') => (i === first ? 'max-sm:min-w-40' : !align && 'max-sm:min-w-28');

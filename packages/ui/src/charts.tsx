@@ -78,11 +78,16 @@ export function MiniBarChart({
 }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
-    <div className={cn('flex items-end gap-1.5', className)} style={{ height }} role="img" aria-label={data.map((d) => `${d.label}: ${format(d.value)}`).join(', ')}>
+    // Tundra Tech customization (CUSTOMIZATIONS.md): bars are positioned inside a box with a real height (a percentage
+    // height of an auto-height box was 0, so every bar showed as a 2px line), and each shows its value.
+    <div className={cn('flex gap-1.5 pt-4', className)} style={{ height: height + 16 }} role="img" aria-label={data.map((d) => `${d.label}: ${format(d.value)}`).join(', ')}>
       {data.map((d, i) => (
         <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${d.label}: ${format(d.value)}`}>
-          <div className="flex w-full flex-1 items-end">
-            <div className="w-full rounded-t-[4px] transition-all" style={{ height: `${(d.value / max) * 100}%`, minHeight: d.value ? 2 : 0, background: d.color ?? 'var(--accent)' }} />
+          <div className="relative w-full min-h-0 flex-1">
+            <div className="absolute inset-x-0 bottom-0 flex flex-col items-center" style={{ height: `${Math.max(0, d.value / max) * 100}%` }}>
+              <span className="tabular -mt-4 h-4 text-[10.5px] leading-4 text-muted">{format(d.value)}</span>
+              <div className="w-full flex-1 rounded-t-[4px] transition-all" style={{ minHeight: d.value ? 2 : 0, background: d.color ?? 'var(--accent)' }} />
+            </div>
           </div>
           <span className="w-full truncate text-center text-[10.5px] text-faint">{d.label}</span>
         </div>
