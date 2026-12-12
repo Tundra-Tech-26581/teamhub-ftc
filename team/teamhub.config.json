@@ -180,6 +180,28 @@
     "tasks": {
       "state": "active",
       "settings": {}
+    },
+    "finance": {
+      "state": "active",
+      "settings": {
+        "hcbOrganization": "26581-tundra-tech",
+        "hcbAccountName": "HCB",
+        "categories": [
+          "Parts and materials",
+          "Tools and equipment",
+          "Registration and event fees",
+          "Travel and lodging",
+          "Food",
+          "Outreach",
+          "Merch",
+          "Donations",
+          "Sponsorships",
+          "Grants",
+          "Fundraising",
+          "Bank and HCB fees",
+          "Other"
+        ]
+      }
     }
   },
   "subteams": [
@@ -436,7 +458,8 @@
         "outreach:season",
         "outreach:approve",
         "social:queue",
-        "sponsors:followups"
+        "sponsors:followups",
+        "finance:reimbursements"
       ]
     }
   },
