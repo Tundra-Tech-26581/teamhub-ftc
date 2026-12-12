@@ -40,6 +40,7 @@ import {
 } from '../flow';
 import type { EventContext } from './event';
 import { useOutbox, useWakeLock } from './outbox';
+import { ScheduleDialog } from './Schedule';
 import { estimateStart, type Kind, type Template, type useScoutingStats } from './stats';
 
 /**
@@ -81,6 +82,7 @@ export function Scout({
   );
   const [values, setValues] = useState<FormValues>(draft?.values ?? (t ? emptyValues(t.fields) : {}));
   const [manual, setManual] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   useWakeLock(true);
 
   useEffect(() => {
@@ -178,6 +180,7 @@ export function Scout({
   return (
     <div className="mx-auto max-w-xl space-y-4 pb-2">
       <UploadStatus outbox={outbox} />
+      {scheduleOpen && <ScheduleDialog ctx={ctx} onClose={() => setScheduleOpen(false)} />}
       <Segmented
         value={kind}
         onChange={(k) => (setKind(k), setMatchRaw(k === 'match' ? startMatch : ''))}
@@ -186,6 +189,21 @@ export function Scout({
           { value: 'pit', label: 'Pit scouting' },
         ]}
       />
+
+      {kind === 'match' && !hasSchedule && ctx.code && (
+        <Banner
+          tone="info"
+          title="No match schedule yet"
+          action={
+            <Button size="sm" variant="primary" onClick={() => setScheduleOpen(true)}>
+              Add the schedule
+            </Button>
+          }
+        >
+          FTCScout hasn’t published it. Add it from the paper schedule (a phone photo works) and every scout
+          gets their robot filled in each match. Until then, type the team and match below.
+        </Banner>
+      )}
 
       {hasSchedule && (
         <>
@@ -258,6 +276,14 @@ export function Scout({
                   : est
                     ? `Starts about ${formatTime(est)}`
                     : 'Not played yet'}
+                {ctx.scheduleSource === 'manual' && (
+                  <>
+                    {' · '}
+                    <button type="button" className="underline" onClick={() => setScheduleOpen(true)}>
+                      schedule from paper: edit
+                    </button>
+                  </>
+                )}
                 {behind > 0 && firstUnplayed && (
                   <>
                     {' · '}

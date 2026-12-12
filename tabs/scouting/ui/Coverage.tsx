@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Check, Clock } from 'lucide-react';
-import { Card, Meter, Segmented, cn } from '@teamhub/ui';
+import { Button, Card, Meter, Segmented, cn } from '@teamhub/ui';
 import { matchLabel } from '@teamhub/sdk';
 import { STATIONS, coverage, slotKey, type CellState } from '../flow';
 import type { EventContext } from './event';
 import { useOutbox } from './outbox';
+import { ScheduleDialog } from './Schedule';
 import type { useScoutingStats } from './stats';
 
 const CELL: Record<CellState, string> = {
@@ -31,6 +32,7 @@ export function Coverage({
 }) {
   const outbox = useOutbox();
   const [show, setShow] = useState<'gaps' | 'all'>('gaps');
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const scouted = new Set(
     stats.entries
       .filter((e) => e.kind === 'match' && e.match_label)
@@ -54,9 +56,13 @@ export function Coverage({
         );
   if (!cov.rows.length)
     return (
-      <p className="py-8 text-center text-[13.5px] text-muted">
-        FTCScout hasn't published the match schedule for this event yet.
-      </p>
+      <div className="space-y-3 py-8 text-center text-[13.5px] text-muted">
+        <p>No match schedule yet: FTCScout hasn't published it for this event.</p>
+        <Button variant="primary" onClick={() => setScheduleOpen(true)}>
+          Add it from the paper schedule
+        </Button>
+        {scheduleOpen && <ScheduleDialog ctx={ctx} onClose={() => setScheduleOpen(false)} />}
+      </div>
     );
   return (
     <div className="space-y-4">

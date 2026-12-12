@@ -132,3 +132,46 @@ export function newId(): string {
   const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
+
+export interface ParsedMatch {
+  n: number;
+  red: number[];
+  blue: number[];
+}
+
+/**
+ * Reads a match schedule pasted from a printout (Google Lens "Copy text"), a PDF or typed by hand: one match per line,
+ * "Q12  10:42 AM  Field 1  11111  22222*  33333  44444". Times are ignored, the first number is the match, the last
+ * four are Red 1, Red 2, Blue 1, Blue 2 (a field number in between is skipped). A line of just four numbers is the
+ * next match. Lines that aren't matches (headers, page numbers) are skipped and reported.
+ */
+export function parseSchedule(text: string): { matches: ParsedMatch[]; skipped: string[] } {
+  const matches: ParsedMatch[] = [];
+  const skipped: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    // Times (10:42, 9:05 AM) and dates aren't team numbers.
+    const cleaned = line
+      .replace(/\b\d{1,2}:\d{2}(:\d{2})?\s*(am|pm)?\b/gi, ' ')
+      .replace(/\b\d{1,4}[/-]\d{1,2}([/-]\d{2,4})?\b/g, ' ');
+    const nums = (cleaned.match(/\d+/g) ?? []).map(Number).filter((x) => x > 0);
+    if (nums.length < 4 || nums.length > 7) {
+      if (/\d/.test(line)) skipped.push(line);
+      continue;
+    }
+    const teams = nums.slice(-4);
+    const n = nums.length >= 5 ? nums[0] : (matches.at(-1)?.n ?? 0) + 1;
+    // Headers like "Red 1 Red 2 Blue 1 Blue 2" have numbers too, but never four single digits as teams.
+    if (n > 999 || teams.some((t) => t > 99999) || Math.max(...teams) < 10) {
+      skipped.push(line);
+      continue;
+    }
+    // A match that appears twice (two copies pasted) keeps the last one.
+    const i = matches.findIndex((m) => m.n === n);
+    const m = { n, red: teams.slice(0, 2), blue: teams.slice(2) };
+    if (i >= 0) matches[i] = m;
+    else matches.push(m);
+  }
+  return { matches: matches.sort((a, b) => a.n - b.n), skipped };
+}

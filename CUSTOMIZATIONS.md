@@ -145,3 +145,15 @@ to know what to keep when combining an update with these changes.
   `tools/examples/demo.config.json` (Finances in the demo), `docs/tabs/README.md` (regenerated).
 - **Undo:** turn the tab off in the wizard (its data is kept until you delete it there), then delete the two folders
   and these lines.
+
+## Scouting without FTCScout data (`tabs/scouting/`), added December 2026
+
+- **What:** a match schedule can be pasted from the paper schedule (or a Google Lens photo) or typed in, per event
+  (`sct_events.schedule`), with "on the field now" (`now_playing`) moved forward by a trigger as scouts submit. Station
+  mode, "you're behind" and the coverage grid use it when FTCScout has no schedule; FTCScout's replaces it when published.
+- **Why:** Alaska events often don't publish team lists, schedules or scores to FTC Events until after the event.
+- **Database:** `tabs/scouting/migrations/004_manual_schedule.sql` (two nullable-safe columns and a trigger). Apply with
+  `npm run setup` > Update.
+- **Files:** `flow.ts` (`parseSchedule`) and `flow.test.ts`, `ui/Schedule.tsx` (new), `ui/event.ts`, `ui/Scout.tsx`,
+  `ui/Coverage.tsx`, `ui/Guide.tsx`, `README.md`, `scouting.test.ts`.
+- **Undo:** restore those files from before this change; the migration stays (unused columns are harmless).

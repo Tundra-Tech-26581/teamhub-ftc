@@ -40,3 +40,20 @@ describe('past events are kept; only admins delete them', () => {
     expect(await db.admin('select * from sct_events')).toEqual([]);
   });
 });
+
+describe('schedules typed in at the event', () => {
+  it('scouts save the schedule; scouting a match marks the earlier ones played', async () => {
+    const db = await createTestDb();
+    await db.applyConfig(withModules(['scouting']), true);
+    const member = await db.user('Member', { [TEAM_A]: 'member' });
+    const [{ id }] = await db.admin(`insert into sct_templates (kind, fields) values ('match', '[]') returning id`);
+    const schedule = JSON.stringify([{ n: 1, red: [11111, 22222], blue: [33333, 44444] }, { n: 2, red: [55555, 66666], blue: [77777, 88888] }]);
+    await db.as(member, `insert into sct_events (code, name, schedule) values ('AKCMP', 'Alaska Championship', $1::jsonb)`, [schedule]);
+    expect(await db.denied(member, `update sct_events set schedule = '{"n":1}'::jsonb where code = 'AKCMP' returning code`)).toBe(true);
+    await db.as(member, `insert into sct_entries (template_id, event_code, match_label, team_number, scout) values ($1, 'akcmp', 'Q2', 55555, $2)`, [id, member]);
+    expect((await db.admin(`select now_playing from sct_events where code = 'AKCMP'`))[0].now_playing).toBe(3);
+    // Catching up on an earlier match never moves it backwards.
+    await db.as(member, `insert into sct_entries (template_id, event_code, match_label, team_number, scout) values ($1, 'AKCMP', 'Q1', 11111, $2)`, [id, member]);
+    expect((await db.admin(`select now_playing from sct_events where code = 'AKCMP'`))[0].now_playing).toBe(3);
+  });
+});

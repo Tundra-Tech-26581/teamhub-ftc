@@ -4,7 +4,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { seasonYear } from '@teamhub/config-schema/util';
-import { getEvent, getTeamsSummary, runtime, usePageVisible, useRows, useSeason, type FtcEventDetail, type FtcStats, type TeamSeasonSummary } from '@teamhub/sdk';
+import { getEvent, getTeamsSummary, runtime, usePageVisible, useRows, useSeason, type FtcEventDetail, type FtcMatch, type FtcStats, type TeamSeasonSummary } from '@teamhub/sdk';
 import { toDateInput } from '@teamhub/ui';
 
 export interface ManualEvent {
@@ -13,6 +13,36 @@ export interface ManualEvent {
   name: string;
   start_date: string | null;
   teams: number[];
+  /** Typed or pasted in at the event when FTCScout has no schedule yet. */
+  schedule: ManualMatch[];
+  now_playing: number | null;
+}
+
+export interface ManualMatch {
+  n: number;
+  red: number[];
+  blue: number[];
+}
+
+/** A typed-in schedule in FTCScout's shape, so station mode and coverage work the same either way. */
+export function manualMatches(schedule: ManualMatch[], nowPlaying: number | null): FtcMatch[] {
+  return [...schedule]
+    .sort((a, b) => a.n - b.n)
+    .map((m) => ({
+      id: m.n,
+      matchNum: m.n,
+      series: 0,
+      tournamentLevel: 'Quals' as const,
+      description: null,
+      hasBeenPlayed: nowPlaying != null && m.n < nowPlaying,
+      scheduledStartTime: null,
+      actualStartTime: null,
+      scores: null,
+      teams: [
+        ...m.red.slice(0, 2).map((teamNumber, i) => ({ teamNumber, alliance: 'Red' as const, station: i ? 'Two' : 'One' })),
+        ...m.blue.slice(0, 2).map((teamNumber, i) => ({ teamNumber, alliance: 'Blue' as const, station: i ? 'Two' : 'One' })),
+      ],
+    }));
 }
 
 export interface EventTeam {
@@ -50,7 +80,11 @@ export function useEventContext(code: string | null) {
     refetchInterval: (q) => (visible ? (isLiveDay(q.state.data as FtcEventDetail | null) ? 60_000 : 10 * 60_000) : false),
     refetchIntervalInBackground: false,
   });
-  const numbers = [...new Set([...(ftc.data?.teams.map((t) => t.teamNumber) ?? []), ...(man?.teams ?? [])])].sort((a, b) => a - b);
+  // FTCScout's schedule once it has one; until then, the one typed in at the event.
+  const ftcHasSchedule = (ftc.data?.matches ?? []).some((m) => m.tournamentLevel === 'Quals');
+  const matches = ftcHasSchedule ? ftc.data!.matches : manualMatches(man?.schedule ?? [], man?.now_playing ?? null);
+  const scheduleTeams = (man?.schedule ?? []).flatMap((m) => [...m.red, ...m.blue]);
+  const numbers = [...new Set([...(ftc.data?.teams.map((t) => t.teamNumber) ?? []), ...(man?.teams ?? []), ...(ftcHasSchedule ? [] : scheduleTeams)])].sort((a, b) => a - b);
   const summaries = useQuery({
     queryKey: ['ftcscout', 'summaries', season, numbers.join(',')],
     enabled: numbers.length > 0,
@@ -72,7 +106,8 @@ export function useEventContext(code: string | null) {
     manual: man,
     source: ftc.data ? (man ? 'both' : 'ftcscout') : man ? 'manual' : 'none',
     teams,
-    matches: ftc.data?.matches ?? [],
+    matches,
+    scheduleSource: (ftcHasSchedule ? 'ftcscout' : man?.schedule?.length ? 'manual' : 'none') as 'ftcscout' | 'manual' | 'none',
     awards: ftc.data?.awards ?? [],
     ours,
     live: isLiveDay(ftc.data) && visible,

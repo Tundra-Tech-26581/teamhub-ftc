@@ -165,7 +165,12 @@ function LeadGuide({ canForms }: { canForms: boolean }) {
             )}{' '}
             Keep only what FTCScout can't tell you: it already has scores, penalties and rankings.
           </li>
-          <li>Pick the event and check its team list and schedule load.</li>
+          <li>
+            Pick the event and check its team list and schedule load. FTCScout often has neither until after
+            the event: tap <b>Add the schedule</b> on the Scout screen and paste it from the paper schedule
+            (Google Lens on a phone can copy the text from a photo). Every scout gets their robot filled in
+            from it, and FTCScout’s schedule takes over if it’s published later.
+          </li>
           <li>
             Assign four scouts to Red 1, Red 2, Blue 1 and Blue 2, and plan shift changes every 10 to 12
             matches.

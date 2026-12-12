@@ -8,6 +8,11 @@
   match fills in the robot at that station from the schedule; after Submit the next match is ready (your own team's
   slot offers "Skip"). A match bar stays on screen with previous/next and a "you're N behind" jump, Submit stays
   within thumb reach, and the screen stays on while scouting.
+- **Schedule from paper:** when FTCScout has no schedule yet (common until after an event), anyone who scouts can add
+  it from the printed schedule: paste text (Google Lens "Copy text" on a photo works; times, field numbers and
+  surrogate marks are ignored) or type matches as they're announced. A team that plays only once is flagged as a
+  likely misread. "On the field now" moves forward as scouts submit. FTCScout's schedule replaces it automatically when
+  published; entries stay attached because both use Q1, Q2….
 - **Works without Wi-Fi:** Submit always works instantly. Entries wait on the phone ("3 waiting to upload") and upload
   by themselves when there's signal; each entry's id is made on the phone, so a retry can't create a duplicate.
   Anything the server refuses is shown with Try again and Discard.
