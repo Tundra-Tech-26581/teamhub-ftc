@@ -35,7 +35,7 @@ export function Coverage({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const scouted = new Set(
     stats.entries
-      .filter((e) => e.kind === 'match' && e.match_label)
+      .filter((e) => e.kind === 'match' && e.match_label && !e.copied_from)
       .map((e) => slotKey(e.match_label!, e.team_number)),
   );
   const waiting = new Set(

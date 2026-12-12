@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, Eye, Minus, Pencil, Trash2, TrendingDown, TrendingUp, Trophy } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, Minus, Pencil, Trash2, TrendingDown, TrendingUp, Trophy } from 'lucide-react';
 import { Badge, Banner, Button, Card, CardHeader, DataTable, Dialog, EmptyState, FormRenderer, IconButton, Input, MiniBarChart, RelativeTime, Select, Sparkline, StatTile, cn, toast, useConfirm, useMediaQuery, type FieldDef, type FormValues } from '@teamhub/ui';
-import { awardLabel, canWith, friendlyError, ftcscoutTeamUrl, ordinal, PersonName, useMe, useSupabase } from '@teamhub/sdk';
+import { awardLabel, canWith, friendlyError, ftcscoutTeamUrl, ordinal, PersonName, useCan, useMe, useSupabase } from '@teamhub/sdk';
 import { coverage, highlights, matchHistory, mean, stdev, trend } from '../insights';
+import { CopyEntriesDialog } from './CopyEntries';
 import type { EventContext } from './event';
 import type { Entry, Template, useScoutingStats } from './stats';
 
@@ -32,6 +33,9 @@ export function Insights({ ctx, stats, onTeam, compare, setCompare }: { ctx: Eve
     const v = stats.teamAvg.get(n)?.[f.id];
     return v == null ? null : f.type === 'checkbox' ? `${Math.round(v * 100)}%` : v.toFixed(1);
   };
+  const [copyOpen, setCopyOpen] = useState(false);
+  const canScout = useCan('scouting.scout');
+  const copiedFrom = [...new Set(stats.entries.map((e) => e.copied_from).filter((x): x is string => !!x))];
   const toggleCompare = (n: number) => setCompare(compare.includes(n) ? compare.filter((x) => x !== n) : [...compare, n].slice(-3));
   return (
     <div className="space-y-4">
@@ -59,6 +63,18 @@ export function Insights({ ctx, stats, onTeam, compare, setCompare }: { ctx: Eve
           </div>
         </Card>
       )}
+      {(canScout || copiedFrom.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+          {copiedFrom.length > 0 && <span>Includes scouting copied from {copiedFrom.join(', ')}.</span>}
+          <span className="flex-1" />
+          {canScout && (
+            <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} onClick={() => setCopyOpen(true)}>
+              Copy from another event
+            </Button>
+          )}
+        </div>
+      )}
+      {copyOpen && <CopyEntriesDialog ctx={ctx} onClose={() => setCopyOpen(false)} />}
       {compare.length > 0 && <Compare ctx={ctx} stats={stats} teams={compare} onClear={() => setCompare([])} />}
       {phone ? (
         <PhoneTeamList rows={rows} ctx={ctx} stats={stats} onTeam={onTeam} compare={compare} toggleCompare={toggleCompare} avgText={avgText} />
@@ -366,7 +382,7 @@ export function TeamProfile({ n, ctx, stats, templates, onClose }: { n: number; 
             <ul className="divide-y divide-border border-t border-border">
               {entries.map((e) => (
                 <li key={e.id} className="flex items-center gap-2 px-3 py-1.5 text-[13px]">
-                  <Badge>{e.kind === 'pit' ? 'Pit' : e.match_label ?? 'Match'}</Badge>
+                  <Badge>{e.kind === 'pit' ? 'Pit' : e.match_label ?? 'Match'}{e.copied_from ? ` · ${e.copied_from}` : ''}</Badge>
                   <span className="min-w-0 flex-1 truncate text-muted">
                     <PersonName id={e.scout} /> · <RelativeTime date={e.created_at} />
                   </span>
@@ -408,7 +424,8 @@ export function TeamProfile({ n, ctx, stats, templates, onClose }: { n: number; 
  */
 function ScoutedAnswers({ entries, templates, upcoming }: { entries: Entry[]; templates: Template[]; upcoming: string | null }) {
   const fieldsOf = (e: Entry) => templates.find((x) => x.id === e.template_id)?.fields ?? [];
-  const matchEntries = entries.filter((e) => e.kind === 'match').sort((a, b) => matchNo(a) - matchNo(b));
+  // Matches copied from an earlier event first, then this event's, each in match order.
+  const matchEntries = entries.filter((e) => e.kind === 'match').sort((a, b) => Number(!a.copied_from) - Number(!b.copied_from) || matchNo(a) - matchNo(b));
   const pitEntries = entries.filter((e) => e.kind === 'pit');
   const fields: FieldDef[] = [];
   for (const e of matchEntries) for (const f of fieldsOf(e)) if (!fields.some((x) => x.id === f.id)) fields.push(f);
@@ -418,13 +435,17 @@ function ScoutedAnswers({ entries, templates, upcoming }: { entries: Entry[]; te
       .map((f) => ({ e, f, text: (e.data[f.id] as string).trim() })),
   );
   const textCount = new Set(notes.map((x) => x.f.id)).size;
+  const copiedHere = [...new Set(entries.map((e) => e.copied_from).filter((x): x is string => !!x))];
   if (!entries.length)
     return <Banner tone="info">Nobody has scouted this team yet{upcoming ? `. They play ${upcoming}` : ''}.</Banner>;
   return (
     <>
       {matchEntries.length > 0 && fields.some((f) => f.type !== 'text') && (
         <Card>
-          <CardHeader title="Scouted, match by match" subtitle={`${matchEntries.length} match${matchEntries.length === 1 ? '' : 'es'}`} />
+          <CardHeader
+            title="Scouted, match by match"
+            subtitle={`${matchEntries.length} match${matchEntries.length === 1 ? '' : 'es'}${copiedHere.length ? ` · * = at ${copiedHere.join(', ')}` : ''}`}
+          />
           <div className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 pb-4 sm:grid-cols-2">
             {fields
               .filter((f) => f.type !== 'text')
@@ -439,7 +460,11 @@ function ScoutedAnswers({ entries, templates, upcoming }: { entries: Entry[]; te
                       {vals.length ? (
                         vals.map(({ e, v }) => (
                           <span key={e.id} className="whitespace-nowrap">
-                            <span className="text-[11.5px] text-faint">{e.match_label ?? '?'}</span> <span className="font-medium tabular">{fmt(v)}</span>
+                            <span className="text-[11.5px] text-faint" title={e.copied_from ? `${e.match_label} at ${e.copied_from}` : undefined}>
+                              {e.match_label ?? '?'}
+                              {e.copied_from && <sup className="ml-px">*</sup>}
+                            </span>{' '}
+                            <span className={cn('font-medium tabular', e.copied_from && 'italic')}>{fmt(v)}</span>
                           </span>
                         ))
                       ) : (
@@ -464,7 +489,7 @@ function ScoutedAnswers({ entries, templates, upcoming }: { entries: Entry[]; te
             {[...notes].reverse().map(({ e, f, text }) => (
               <li key={e.id + f.id} className="min-w-0">
                 <p className="text-[12px] text-muted">
-                  <Badge>{e.kind === 'pit' ? 'Pit' : e.match_label ?? 'Match'}</Badge> <PersonName id={e.scout} />
+                  <Badge>{e.kind === 'pit' ? 'Pit' : e.match_label ?? 'Match'}{e.copied_from ? ` · ${e.copied_from}` : ''}</Badge> <PersonName id={e.scout} />
                   {textCount > 1 && <> · {f.label}</>}
                 </p>
                 <p className="mt-0.5 whitespace-pre-wrap break-words">{text}</p>
@@ -478,7 +503,7 @@ function ScoutedAnswers({ entries, templates, upcoming }: { entries: Entry[]; te
         if (!shown.length) return null;
         return (
           <Card key={e.id}>
-            <CardHeader title="Pit interview" subtitle={<><PersonName id={e.scout} /> · <RelativeTime date={e.created_at} /></>} />
+            <CardHeader title="Pit interview" subtitle={<><PersonName id={e.scout} /> · <RelativeTime date={e.created_at} />{e.copied_from && <> · from {e.copied_from}</>}</>} />
             <dl className="grid grid-cols-1 gap-x-6 gap-y-2 px-4 pb-4 text-[13.5px] sm:grid-cols-2">
               {shown.map((f) => (
                 <div key={f.id} className="min-w-0">

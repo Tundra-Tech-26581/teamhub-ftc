@@ -139,7 +139,8 @@ export function Scout({
       (e) =>
         e.kind === kind &&
         e.team_number === n &&
-        (kind === 'pit' || slotKey(e.match_label ?? '', n) === slotKey(match, n)),
+        // A pit interview copied from another event today counts; a copied match is another event's match.
+        (kind === 'pit' || (!e.copied_from && slotKey(e.match_label ?? '', n) === slotKey(match, n))),
     );
   const idx = list.findIndex((m) => matchLabel(m) === match);
   const prev = idx > 0 ? list[idx - 1] : null;

@@ -51,3 +51,10 @@ begin
   revoke execute on function sct_rank_collect() from public, anon, authenticated;
   revoke execute on function sct_apply_ranks(text, text, jsonb) from public, anon, authenticated;
 end $$;
+
+-- Copying scouting between events: anyone who can scout (checked inside the function).
+do $$
+begin
+  if to_regprocedure('public.sct_copy_entries(text, text, boolean, boolean, int[])') is null then return; end if;
+  revoke execute on function sct_copy_entries(text, text, boolean, boolean, int[]) from public, anon;
+end $$;

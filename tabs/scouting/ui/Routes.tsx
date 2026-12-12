@@ -8,6 +8,7 @@ import { EventView, LiveBadge } from './EventView';
 import { Forms } from './Forms';
 import { ScoutingGuide } from './Guide';
 import { Insights, TeamProfile } from './Insights';
+import { CopySuggestion } from './CopyEntries';
 import { NextMatch } from './NextMatch';
 import { PickList } from './PickList';
 import { Scout } from './Scout';
@@ -88,6 +89,7 @@ export default function ScoutingRoutes() {
           <>
             {ctx.source === 'none' && <Banner tone="warning" className="mb-4" title={`“${event}” isn't on FTCScout`}>Check the event code, or add the event and its team list with “It's not on FTCScout”.</Banner>}
             <NextMatch ctx={ctx} />
+            <CopySuggestion ctx={ctx} entries={stats.entries} />
             {tab === 'event' && <EventView ctx={ctx} stats={stats} onTeam={setTeam} />}
             {tab === 'teams' && <TeamChecklist ctx={ctx} stats={stats} onTeam={setTeam} onScout={(kind, n, match) => (setTarget({ kind, team: n, match, n: Date.now() }), setTab('scout'))} />}
             {tab === 'scout' && <Scout key={target?.n} initial={target} ctx={ctx} stats={stats} templates={templates.data ?? []} canForms={canForms} goForms={() => setTab('forms')} />}

@@ -178,6 +178,11 @@ function LeadGuide({ canForms }: { canForms: boolean }) {
             late.
           </li>
           <li>
+            Two events in one day? At the second one, tap <b>Copy it here</b> (or Insights &gt; <b>Copy from another
+            event</b>) to bring over the first event’s pit interviews and match scouting. They count in averages and the
+            pick list, but the new event’s matches still need scouting.
+          </li>
+          <li>
             Assign four scouts to Red 1, Red 2, Blue 1 and Blue 2, and plan shift changes every 10 to 12
             matches.
           </li>

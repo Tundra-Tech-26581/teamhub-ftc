@@ -22,6 +22,10 @@
   automatically. Every 2 minutes during an event our team is in, FTCScout's live rankings are checked and the team
   is told when its rank changes (only at events that publish results live). Each kind can be muted per person on the
   Phone Notifications page.
+- **Two events in one day:** at the second event, a banner offers to copy the first one's pit interviews and match
+  scouting (or Insights > Copy from another event; optionally only teams at this event). Copies keep their scout and
+  match names, are marked with the event they came from, count in averages and pick scores, and never mark this
+  event's matches as scouted. Copying again brings over only what's new.
 - **Works without Wi-Fi:** Submit always works instantly. Entries wait on the phone ("3 waiting to upload") and upload
   by themselves when there's signal; each entry's id is made on the phone, so a retry can't create a duplicate.
   Anything the server refuses is shown with Try again and Discard.

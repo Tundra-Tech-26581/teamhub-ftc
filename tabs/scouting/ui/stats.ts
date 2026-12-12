@@ -25,6 +25,8 @@ export interface Entry {
   data: FormValues;
   scout: string | null;
   created_at: string;
+  /** Set on entries copied from another event (its code): they count in averages, not in this event's matches. */
+  copied_from?: string | null;
 }
 
 export const useTemplates = (season: string) => useRows<Template>(['scouting', 'templates', season], (sb) => sb.from('sct_templates').select('*').eq('season', season));

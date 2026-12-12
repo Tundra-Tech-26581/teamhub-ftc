@@ -78,7 +78,7 @@ export function fixtureData() {
   return { event, entries };
 }
 
-export async function mockScoutingEvent(page: Page, tab: string) {
+export async function mockScoutingEvent(page: Page, tab: string, rpc: Record<string, unknown> = {}) {
   const { event, entries } = fixtureData();
   await mockSupabase(page, {
     tables: {
@@ -90,6 +90,7 @@ export async function mockScoutingEvent(page: Page, tab: string) {
       sct_events: [],
       sct_picklist: [],
     },
+    rpc,
   });
   await page.route('https://api.ftcscout.org/**', async (route) => {
     const q = String(route.request().postDataJSON()?.query ?? '');

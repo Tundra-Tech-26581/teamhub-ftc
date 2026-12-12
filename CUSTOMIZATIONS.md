@@ -204,3 +204,16 @@ to know what to keep when combining an update with these changes.
   new, `integration.ts`). No database change.
 - **Undo:** restore those files from before this change.
 
+## Copy scouting between events (`tabs/scouting/`), added December 2026
+
+- **What:** copy pit interviews and/or match scouting from one event to another (optionally only teams at the new
+  event). A banner offers it when another event was scouted in the last 12 hours; also Insights > Copy from another event.
+- **Why:** Alaska often has two events in one day, 20 minutes apart, with the same teams.
+- **How:** `sct_copy_entries` (security definer, needs `scouting.scout`) inserts copies that keep scout, time, match name
+  and answers, with `copied_from` (event) and `copied_entry` (original id, unique per event, so copying again adds only
+  new entries). Copies count in stats; coverage, "already scouted" and the "now playing" trigger ignore them.
+- **Database:** `tabs/scouting/migrations/007_copy_entries.sql`, `policies.sql`. Apply with `npm run setup` > Update.
+- **Files:** `ui/CopyEntries.tsx` (new), `ui/Routes.tsx`, `ui/Insights.tsx`, `ui/Coverage.tsx`, `ui/Scout.tsx`,
+  `ui/stats.ts`, `ui/Guide.tsx`, `README.md`, `scouting.test.ts`.
+- **Undo:** restore the files; delete copies with `delete from sct_entries where copied_entry is not null`.
+

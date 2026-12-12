@@ -124,3 +124,34 @@ describe('rank notifications for our teams', () => {
     expect(await db.denied(ours, `insert into sct_rank_requests (request_id, season, code) values (1, 'x', 'AKM2')`)).toBe(true);
   });
 });
+
+describe('copying scouting between events', () => {
+  it('copies pit and match scouting once, keeps who scouted it, and never counts as the new event’s matches', async () => {
+    const db = await createTestDb();
+    await db.applyConfig(withModules(['scouting']), true);
+    const a = await db.user('Scout A', { [TEAM_A]: 'member' });
+    const b = await db.user('Scout B', { [TEAM_A]: 'member' });
+    const [{ id }] = await db.admin(`insert into sct_templates (kind, fields) values ('match', '[]') returning id`);
+    for (const [kind, label, team, who] of [['match', 'Q3', 11111, a], ['match', 'Q4', 22222, b], ['pit', null, 11111, a], ['pit', null, 33333, b]] as const)
+      await db.as(who, `insert into sct_entries (template_id, kind, event_code, match_label, team_number, data, scout) values ($1, $2, 'AKM1', $3, $4, '{"auto": 3}', $5)`, [id, kind, label, team, who]);
+    const schedule = JSON.stringify([{ n: 3, red: [11111, 1], blue: [2, 3] }]);
+    await db.as(a, `insert into sct_events (code, name, schedule) values ('AKM2', 'Meet 2', $1::jsonb)`, [schedule]);
+
+    // Only teams at the new event, pit + match.
+    expect((await db.as(b, `select sct_copy_entries('akm1', 'AKM2', true, true, '{11111,33333}') n`))[0].n).toBe(3);
+    const copied = await db.admin(`select kind, match_label, team_number, scout, copied_from from sct_entries where event_code = 'AKM2' order by kind, team_number`);
+    expect(copied).toEqual([
+      { kind: 'match', match_label: 'Q3', team_number: 11111, scout: a, copied_from: 'AKM1' },
+      { kind: 'pit', match_label: null, team_number: 11111, scout: a, copied_from: 'AKM1' },
+      { kind: 'pit', match_label: null, team_number: 33333, scout: b, copied_from: 'AKM1' },
+    ]);
+    // A copied Q3 isn't progress at Meet 2.
+    expect((await db.admin(`select now_playing from sct_events where code = 'AKM2'`))[0].now_playing).toBeNull();
+    // Copying again brings only what's new; copying back into Meet 1 brings nothing.
+    expect((await db.as(a, `select sct_copy_entries('AKM1', 'AKM2', true, true) n`))[0].n).toBe(1);
+    expect((await db.as(a, `select sct_copy_entries('AKM2', 'AKM1', true, true) n`))[0].n).toBe(0);
+    expect(await db.denied(a, `select sct_copy_entries('AKM1', 'akm1', true, true)`)).toBe(true);
+    const outsider = await db.user('Outsider', {});
+    expect(await db.denied(outsider, `select sct_copy_entries('AKM1', 'AKM3', true, true)`)).toBe(true);
+  });
+});
