@@ -116,12 +116,13 @@ to know what to keep when combining an update with these changes.
 - **What:** station mode (pick Red 1 etc. once; each match fills in that robot, Submit moves to the next match,
   your own team's slot offers Skip), an offline upload queue (Submit always works; entries upload when there's
   signal, with phone-made ids so retries never duplicate), a coverage grid under Teams > By match (scouted / waiting
-  / missed per robot per match), and a phone layout with a sticky match bar and Submit button plus screen wake lock.
+  / missed per robot per match), and a phone layout with a sticky match bar and Submit button plus screen wake lock. A **How it works** guide
+  (`ui/Guide.tsx`) covers match scouts, the scouting lead and pit scouts; a dismissible banner offers it once per browser.
 - **Why:** scouts lost entries or stopped scouting when venue Wi-Fi dropped, and spent the time between matches
   picking the match and robot again.
 - **Database:** none. The queue inserts the same `sct_entries` rows, just with the id chosen on the phone.
 - **Files:** `tabs/scouting/flow.ts` and `flow.test.ts` (stations, next match, coverage, upload outcomes),
-  `tabs/scouting/ui/outbox.ts` (queue and wake lock), `ui/Scout.tsx` (rewritten), `ui/Coverage.tsx` (new),
+  `tabs/scouting/ui/outbox.ts` (queue and wake lock), `ui/Scout.tsx` (rewritten), `ui/Coverage.tsx` and `ui/Guide.tsx` (new),
   `ui/Checklist.tsx` and `ui/Routes.tsx` (By match view and passing the match through), `README.md`,
   `scouting.test.ts` (duplicate-id test). If an update changes `Scout.tsx`, keep upstream's version and re-add
   station mode and the queue using `flow.ts` and `outbox.ts`, which upstream doesn't have.

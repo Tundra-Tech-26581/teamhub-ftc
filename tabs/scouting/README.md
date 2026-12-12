@@ -11,6 +11,9 @@
 - **Works without Wi-Fi:** Submit always works instantly. Entries wait on the phone ("3 waiting to upload") and upload
   by themselves when there's signal; each entry's id is made on the phone, so a retry can't create a duplicate.
   Anything the server refuses is shown with Try again and Discard.
+- **How it works:** an in-app guide with a view each for match scouts (the match loop as a diagram, setup steps, good
+  scouting habits, what to do without Wi-Fi), the scouting lead (before the event, coverage, pick list) and pit scouts.
+  A banner offers it once per browser until someone opens or dismisses it.
 - **Coverage (Teams > By match):** every robot in every match, green scouted, yellow waiting to upload, red played but
   missed. Tap a cell to scout that robot in that match.
 - **Teams:** per-team averages from your scouting next to FTCScout OPR and rank; compare up to 3 teams side by side.

@@ -84,7 +84,7 @@ export function Coverage({
           { value: 'all', label: 'Every match' },
         ]}
       />
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[22rem] border-separate border-spacing-1 text-[13px]">
           <thead>
             <tr className="text-[11.5px] text-muted">

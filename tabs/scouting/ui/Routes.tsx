@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ScanSearch } from 'lucide-react';
-import { Banner, EmptyState, Segmented, Spinner } from '@teamhub/ui';
+import { CircleHelp, ScanSearch } from 'lucide-react';
+import { Banner, Button, EmptyState, Segmented, Spinner } from '@teamhub/ui';
 import { ModuleHeader, ModulePurpose, useCan, useLocalStorage, useSeason } from '@teamhub/sdk';
 import { EventPicker } from './EventPicker';
 import { useEventContext } from './event';
 import { EventView, LiveBadge } from './EventView';
 import { Forms } from './Forms';
+import { ScoutingGuide } from './Guide';
 import { Insights, TeamProfile } from './Insights';
 import { PickList } from './PickList';
 import { Scout } from './Scout';
@@ -22,12 +23,24 @@ export default function ScoutingRoutes() {
   const [team, setTeam] = useState<number | null>(null);
   const [compare, setCompare] = useState<number[]>([]);
   const [target, setTarget] = useState<{ kind: 'pit' | 'match'; team: number; match?: string; n: number } | null>(null);
+  const [guide, setGuide] = useState(false);
+  // The welcome banner shows until someone opens the guide or dismisses it (remembered per browser).
+  const [guideSeen, setGuideSeen] = useLocalStorage('teamhub-scouting-guide-seen', false);
+  const openGuide = () => (setGuide(true), setGuideSeen(true));
   const templates = useTemplates(season);
   const ctx = useEventContext(event || null);
   const stats = useScoutingStats(ctx, templates.data ?? []);
   return (
     <div>
-      <ModuleHeader moduleId="scouting" subtitle={event ? ctx.name : undefined}>
+      <ModuleHeader
+        moduleId="scouting"
+        subtitle={event ? ctx.name : undefined}
+        actions={
+          <Button variant="ghost" icon={<CircleHelp className="size-4" />} onClick={openGuide}>
+            How it works
+          </Button>
+        }
+      >
         <div className="flex flex-wrap items-center gap-2">
           <EventPicker value={event} name={ctx.name} onChange={setEvent} />
           <Segmented
@@ -47,6 +60,24 @@ export default function ScoutingRoutes() {
         </div>
       </ModuleHeader>
       <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
+        {!guideSeen && (
+          <Banner
+            className="mb-4"
+            title="New to scouting? It takes a minute to learn."
+            action={
+              <div className="flex gap-2">
+                <Button size="sm" variant="primary" onClick={openGuide}>
+                  Show me how
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setGuideSeen(true)}>
+                  Dismiss
+                </Button>
+              </div>
+            }
+          >
+            Pick your station, watch one robot, tap as it happens, Submit. The guide covers match scouts, the scouting lead and pit scouts.
+          </Banner>
+        )}
         {tab === 'forms' ? (
           <Forms templates={templates.data ?? []} season={season} />
         ) : !event ? (
@@ -64,6 +95,7 @@ export default function ScoutingRoutes() {
           </>
         )}
       </div>
+      {guide && <ScoutingGuide canForms={canForms} onClose={() => setGuide(false)} />}
       {team != null && <TeamProfile n={team} ctx={ctx} stats={stats} templates={templates.data ?? []} onClose={() => setTeam(null)} />}
     </div>
   );
