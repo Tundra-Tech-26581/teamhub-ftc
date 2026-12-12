@@ -4,6 +4,7 @@
  * introspection at runtime, and only fields common to every season (rank, wins, totalPointsNp …) are requested.
  */
 import { useQuery } from '@tanstack/react-query';
+import { getSupabase, isModuleEnabled, runtime } from './runtime';
 
 export const FTCSCOUT_API = 'https://api.ftcscout.org/graphql';
 export const ftcscoutTeamUrl = (n: number) => `https://ftcscout.org/teams/${n}`;
@@ -113,6 +114,8 @@ export interface FtcTeamEvent {
   event: FtcEventSummary;
   stats: FtcStats | null;
   awards: FtcAward[];
+  /** Tundra Tech customization: the team signed up, but FIRST/FTCScout doesn't list it for this event yet. */
+  signedUp?: boolean;
 }
 export interface FtcMatchTeam {
   teamNumber: number;
@@ -155,7 +158,42 @@ export async function getTeamEvents(number: number, season: number): Promise<Ftc
     `query($n: Int!, $s: Int!) { teamByNumber(number: $n) { events(season: $s) { eventCode event { ${EVENT} } stats { ${sf} } awards { type placement } } } }`,
     { n: number, s: season },
   );
-  return (d.teamByNumber?.events ?? []).sort((a, b) => a.event.start.localeCompare(b.event.start));
+  const list = d.teamByNumber?.events ?? [];
+  // Tundra Tech customization (CUSTOMIZATIONS.md): add events the team signed up for that FIRST hasn't listed it at
+  // yet (the Events tab's evt_signups), so they show everywhere this list is used.
+  const have = new Set(list.map((e) => e.eventCode.toUpperCase()));
+  const missing = (await signedUpCodes(number, season)).filter((c) => !have.has(c.toUpperCase()));
+  if (missing.length) {
+    const args = missing.map((_, i) => `$c${i}: String!`).join(', ');
+    const fields = missing.map((_, i) => `e${i}: eventByCode(season: $s, code: $c${i}) { ${EVENT} }`).join(' ');
+    const vars = Object.fromEntries(missing.map((c, i) => [`c${i}`, c]));
+    const found = await gql<Record<string, FtcEventSummary | null>>(`query($s: Int!, ${args}) { ${fields} }`, {
+      s: season,
+      ...vars,
+    }).catch(() => ({}) as Record<string, FtcEventSummary | null>);
+    missing.forEach((_, i) => {
+      const ev = found[`e${i}`];
+      if (ev) list.push({ eventCode: ev.code, event: ev, stats: null, awards: [], signedUp: true });
+    });
+  }
+  return list.sort((a, b) => a.event.start.localeCompare(b.event.start));
+}
+
+/** Event codes a team (by number) signed up for this season; empty when the Events tab is off or nothing is saved. */
+async function signedUpCodes(number: number, season: number): Promise<string[]> {
+  try {
+    if (!isModuleEnabled('events')) return [];
+    const team = runtime().config.teams.find((t) => t.number === number);
+    if (!team) return [];
+    const { data } = await getSupabase()
+      .from('evt_signups')
+      .select('event_code')
+      .eq('team_id', team.id)
+      .eq('season', season);
+    return ((data ?? []) as { event_code: string }[]).map((r) => r.event_code);
+  } catch {
+    return []; // Not signed in, or the database isn't updated yet: FTCScout's list alone.
+  }
 }
 
 export async function getEvent(season: number, code: string): Promise<FtcEventDetail | null> {

@@ -70,3 +70,21 @@ to know what to keep when combining an update with these changes.
 - **When a tab adds a notification type:** add its wording to `TEXT` in `database/functions/push/index.ts`.
 - **Undo:** turn Phone Notifications off in the wizard, then remove the files and edits above.
 
+## Events you signed up for (Events & Results), added December 2026
+
+- **Why:** FIRST often publishes an event's team list only just before (or after) the event, and FTCScout copies that
+  list, so events the team is going to were missing everywhere until it was over.
+- **What:** a team's captains and mentors can **Add an event we signed up for** in Events & Results (new permission
+  `events.signups`). With the Calendar tab, a team competition on the calendar with an event code counts too. These
+  events then show in the season timeline (marked "Signed up"), the Next event widget, the Home countdown, the
+  calendar, Scouting and Competition Day, until FTCScout lists the team, when its real data takes over.
+- **Files:** `tabs/events/migrations/002_signups.sql` (table `evt_signups`), `tabs/events/ui/Signups.tsx`,
+  `tabs/integrations/events+calendar/migrations/001_signups.sql` and `policies.sql` (calendar link), tests in
+  `tabs/events/events.test.ts`, `tools/tests/db/events-calendar-signups.test.ts` and
+  `packages/sdk/src/ftcscout-signups.test.ts`. Edits to upstream files:
+  - `packages/sdk/src/ftcscout.ts`: `getTeamEvents` adds the team's `evt_signups` events that FTCScout doesn't list
+    (marked `signedUp: true` on `FtcTeamEvent`). Look for the "Tundra Tech customization" comment.
+  - `tabs/events/module.ts`, `tabs/events/policies.sql`, `tabs/events/ui/Routes.tsx` (the button, the "Signed up"
+    badge, and the event page banner).
+- **Undo:** remove the files and edits above; `evt_signups` can then be dropped.
+

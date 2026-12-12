@@ -40,7 +40,7 @@ same thing.
 |---|---|---|---|---|---|
 | [Checklists](../../tabs/checklists/README.md) | Lists of steps you go through again and again. | Assigning work to people; Interview practice | Checklists with sections and items, and recent runs (who ticked what). |  | `chk_` |
 | [Competition Day](../../tabs/competition-day/README.md) | A live screen for the event you are at. | Chat (pit notes are short status text); Scouting other teams | Which event each team is at, pit notes, and a history of past events (kept until an admin deletes it). |  | `comp_` |
-| [Events & Results](../../tabs/events/README.md) | Official competition results and stats from FTCScout. | Entering results by hand; Travel planning and discussion | Only the team's own short notes per event. |  | `evt_` |
+| [Events & Results](../../tabs/events/README.md) | Official competition results and stats from FTCScout. | Entering results by hand; Travel planning and discussion | Only the team's own short notes per event, and which events the team signed up for. |  | `evt_` |
 | [Judging Prep](../../tabs/judging/README.md) | Practice interviews and track award evidence. | Judging and portfolio checklists; Writing engineering content | An interview question bank and award criteria with links to evidence. |  | `jdg_` |
 | [Rules Reference](../../tabs/rules/README.md) | Track rule questions/clarifications and rules worth remembering. | Hosting the game manual; General Q&A or chat | Questions with answers and sources, and short rule reminders, tagged by season. |  | `rule_` |
 | [Scouting](../../tabs/scouting/README.md) | Scout other teams and build a pick list. | Our own practice data | Your season's match/pit forms, every scouting entry, and pick lists per event. |  | `sct_` |

@@ -5,7 +5,6 @@ import { ArrowLeft, Award, CalendarDays, ExternalLink, MapPin, Trophy } from 'lu
 import { seasonYear } from '@teamhub/config-schema/util';
 import {
   Badge,
-  Banner,
   Button,
   Card,
   CardHeader,
@@ -43,6 +42,7 @@ import {
   type FtcMatch,
   type FtcTeamEvent,
 } from '@teamhub/sdk';
+import { AddSignup, NotListedBanner } from './Signups';
 
 export function useNumberedTeams() {
   const mine = new Set(useViewableTeams().map((t) => t.id));
@@ -110,7 +110,11 @@ function Overview() {
         </div>
       </ModuleHeader>
       <div className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
-        {view === 'compare' ? <Compare season={season} /> : team && <SeasonTimeline teamNumber={team.number!} season={season} />}
+        {view === 'compare' ? (
+          <Compare season={season} />
+        ) : (
+          team && <SeasonTimeline teamId={team.id} teamLabel={`${team.name} #${team.number}`} teamNumber={team.number!} season={season} />
+        )}
         <Attribution />
       </div>
     </div>
@@ -123,7 +127,7 @@ export function eventStatus(e: FtcTeamEvent['event']): { label: string; tone: 's
   return { label: 'Upcoming', tone: 'info' };
 }
 
-function SeasonTimeline({ teamNumber, season }: { teamNumber: number; season: number }) {
+function SeasonTimeline({ teamId, teamLabel, teamNumber, season }: { teamId: string; teamLabel: string; teamNumber: number; season: number }) {
   const events = useFtcTeamEvents(teamNumber, season);
   const nav = useNavigate();
   if (events.isLoading) return <Spinner />;
@@ -142,8 +146,15 @@ function SeasonTimeline({ teamNumber, season }: { teamNumber: number; season: nu
         <StatTile label="Qual record" value={`${wins}–${losses}`} />
         <StatTile label="Awards" value={awards.length} icon={<Award />} />
       </div>
+      <div className="flex justify-end">
+        <AddSignup teamId={teamId} teamLabel={teamLabel} season={season} />
+      </div>
       {!list.length ? (
-        <EmptyState icon={<CalendarDays />} title="No events this season yet" body="Once your team registers for events they appear here automatically." />
+        <EmptyState
+          icon={<CalendarDays />}
+          title="No events this season yet"
+          body="Events appear here once FIRST lists your team for them. Signed up for one that isn't showing yet? Add it above."
+        />
       ) : (
         <ul className="space-y-2">
           {list.map((e) => {
@@ -152,7 +163,14 @@ function SeasonTimeline({ teamNumber, season }: { teamNumber: number; season: nu
               <li key={e.eventCode}>
                 <button type="button" onClick={() => nav(`/events/${season}/${e.eventCode}`)} className="flex w-full flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left shadow-sm hover:shadow-md">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{e.event.name}</p>
+                    <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                      {e.event.name}
+                      {e.signedUp && (
+                        <Badge tone="info" title="You signed up; FIRST hasn't published the team list yet">
+                          Signed up
+                        </Badge>
+                      )}
+                    </p>
                     <p className="text-[12.5px] text-muted">
                       {formatDate(e.event.start, { month: 'short', day: 'numeric' })}
                       {e.event.end !== e.event.start && ` – ${formatDate(e.event.end, { month: 'short', day: 'numeric' })}`} · {[e.event.location?.city, e.event.location?.state].filter(Boolean).join(', ')} · {e.event.type}
@@ -261,7 +279,7 @@ function EventPage() {
         <Segmented value={String(teamNumber)} onChange={(v) => setTeamNumber(Number(v))} options={ours.map((t) => ({ value: String(t.number), label: `${t.name} #${t.number}` }))} />
       )}
       {!us ? (
-        <Banner tone="info">Team #{teamNumber} isn't registered for this event.</Banner>
+        <NotListedBanner teamId={teams.find((t) => t.number === teamNumber)?.id} teamNumber={teamNumber} season={s} code={e.code} />
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatTile label="Rank" value={us.stats?.rank ?? '–'} hint={`of ${e.teams.length}`} />
