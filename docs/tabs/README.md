@@ -1,6 +1,6 @@
 # Tab library
 
-TeamHub has 29 optional tabs. Pick any combination in the setup wizard. A tab you don't pick adds no code to your
+TeamHub has 30 optional tabs. Pick any combination in the setup wizard. A tab you don't pick adds no code to your
 site and no tables to your database. Each tab does one job and lists what it is *not* for, so two tabs never do the
 same thing.
 
@@ -49,6 +49,7 @@ same thing.
 
 | Tab | Purpose | Not for | Stores | Uses files | Prefix |
 |---|---|---|---|---|---|
+| [Finances](../../tabs/finance/README.md) | Track where the team’s money is, what it was spent on, and who is owed money back. | Asking a mentor to buy something; Sponsor relationships and follow-ups; Collecting money from people (use HCB donations or your school) | Your money accounts (HCB, school account, cash), each transaction (amount, date, category, note), season budgets, and who paid personally and was reimbursed. HCB transactions are copied from HCB’s public transparency data. Never card or bank numbers. |  | `fin_` |
 | [Media Gallery](../../tabs/media/README.md) | Share team photos and video links. | File storage or backups; Documents | Albums, compressed photos and links to videos/albums elsewhere. | Yes | `med_` |
 | [Merch & Orders](../../tabs/merch/README.md) | Collect team merch orders. | Collecting sizes for other reasons; Taking payments (collect money outside TeamHub) | Order drives and each person’s order lines, plus paid/delivered checkboxes. Never payment details. |  | `mer_` |
 | [Outreach Log](../../tabs/outreach/README.md) | Log outreach events, hours and people reached. | Scheduling in general (outreach shows on the calendar automatically); Photos | Outreach events and each person’s hours. |  | `out_` |
@@ -78,6 +79,7 @@ Small units that switch on automatically when both tabs are enabled:
 | `notebook+repairs` | "Add to notebook" on repairs items creates a pre-filled notebook entry that links back to it. |
 | `outreach+calendar` | Outreach events appear on the calendar automatically (read-only overlay; nothing is copied). |
 | `polls+calendar` | Ask a poll about a calendar event (“Can you come?”); the event links to its polls. |
+| `purchases+finance` | Ordered purchases record what they cost and where the money came from; purchases paid with HCB are matched to their HCB charge automatically. |
 | `purchases+inventory` | Received purchases can be added to the parts inventory in one tap. |
 | `repairs+inventory` | Record which parts a repair used; they are taken out of inventory. |
 | `signups+calendar` | Attach a sign-up sheet to a calendar event; the event shows its sheets and how full they are. |

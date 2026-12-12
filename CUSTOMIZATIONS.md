@@ -128,3 +128,20 @@ to know what to keep when combining an update with these changes.
   station mode and the queue using `flow.ts` and `outbox.ts`, which upstream doesn't have.
 - **Undo:** restore the changed files from upstream, delete the new ones and this section. Entries still waiting in
   a phone's queue upload only while the new code is installed, so let them drain first.
+
+## Finances tab with HCB (`tabs/finance/`, `tabs/integrations/purchases+finance/`), added December 2026
+
+- **What:** a new Finances tab (prefix `fin_`): accounts (HCB, bank/school, cash) with balances, a transaction ledger
+  with categories, optional season budgets, and reimbursements for people who paid out of pocket. HCB is configured in
+  the setup wizard (Finances > HCB organization) and synced every 15 minutes by the database itself (pg_net + pg_cron,
+  from HCB’s public transparency API; read-only). The `purchases+finance` integration adds **Record cost** to ordered
+  purchase requests; HCB-paid purchases match their HCB charge automatically.
+- **Why:** the team wanted to track money in TeamHub, with HCB’s automatic tracking but not as the only money source.
+- **Database:** new tables `fin_accounts`, `fin_transactions`, `fin_budgets`, `fin_hcb_requests`; cron jobs
+  `fin_hcb_sync` and `fin_hcb_collect`. Enable the tab with `npm run setup` > Edit, which creates them.
+- **Permissions (wizard):** `finance.view_summary` (everyone), `finance.view` and `finance.manage` (Mentors and the
+  suggested Treasurer position).
+- **Other files:** `database/functions/push/index.ts` (one line: phone-notification text for `finance.claim`),
+  `tools/examples/demo.config.json` (Finances in the demo), `docs/tabs/README.md` (regenerated).
+- **Undo:** turn the tab off in the wizard (its data is kept until you delete it there), then delete the two folders
+  and these lines.

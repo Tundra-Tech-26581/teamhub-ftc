@@ -21,6 +21,7 @@ const TEXT: Record<string, string> = {
   'manufacture.status': 'updated your part',
   'purchases.new': 'asked for something to be bought',
   'purchases.status': 'updated your purchase request',
+  'finance.claim': 'asked to be paid back for something they bought',
   'rules.answered': 'answered your rule question',
   'tasks.assigned': 'assigned you a task',
   'tasks.comment': 'commented on your task',

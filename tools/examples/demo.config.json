@@ -60,6 +60,10 @@
       "state": "active",
       "settings": {}
     },
+    "finance": {
+      "state": "active",
+      "settings": {}
+    },
     "checklists": {
       "state": "active",
       "settings": {}
