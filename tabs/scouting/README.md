@@ -22,6 +22,11 @@
   automatically. Every 2 minutes during an event our team is in, FTCScout's live rankings are checked and the team
   is told when its rank changes (only at events that publish results live). Each kind can be muted per person on the
   Phone Notifications page.
+- **Ranks, in the scoreboard's order:** league rank first (what FTC shows at league meets), then event, state and world
+  (state/world are FTCScout's season OPR ranks; state only where FTCScout offers it). League rank comes from FIRST's FTC
+  Events API (an admin connects it once on the Event tab with a free API key; synced every 10 minutes) or is typed
+  from the scoreboard during a meet (used for the rest of the day). Changes notify the team. Rankings show a League
+  column.
 - **Two events in one day:** at the second event, a banner offers to copy the first one's pit interviews and match
   scouting (or Insights > Copy from another event; optionally only teams at this event). Copies keep their scout and
   match names, are marked with the event they came from, count in averages and pick scores, and never mark this

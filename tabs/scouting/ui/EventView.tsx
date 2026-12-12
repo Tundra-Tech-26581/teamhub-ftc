@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Award, RefreshCw } from 'lucide-react';
 import { Badge, Banner, Button, DataTable, EmptyState, Segmented, Select, StatusPill, cn, formatTime, relativeTime } from '@teamhub/ui';
-import { awardLabel, matchLabel, type FtcMatch } from '@teamhub/sdk';
+import { awardLabel, matchLabel, runtime, useRows, type FtcMatch } from '@teamhub/sdk';
 import type { EventContext } from './event';
+import { LeagueApiSetup, useLeagueRank } from './ranks';
 import { estimateStart, type useScoutingStats } from './stats';
 
 export function LiveBadge({ ctx }: { ctx: EventContext }) {
@@ -36,11 +37,27 @@ export function LiveBadge({ ctx }: { ctx: EventContext }) {
 export function EventView({ ctx, stats, onTeam }: { ctx: EventContext; stats: ReturnType<typeof useScoutingStats>; onTeam: (n: number) => void }) {
   const [view, setView] = useState<'rankings' | 'matches' | 'awards'>('rankings');
   const [filter, setFilter] = useState<string>(ctx.ours[0] ? String(ctx.ours[0]) : 'all');
+  // League ranks (what the scoreboard shows at league meets) for every team in our league, from FIRST.
+  const ourTeam = ctx.ours[0] ?? runtime().config.teams.find((t) => t.number)?.number ?? 0;
+  const ourLeague = useLeagueRank(ourTeam).data;
+  const leagueTable = useRows<{ team_number: number; rank: number }>(
+    ['scouting', 'league-table', ourLeague?.region, ourLeague?.league],
+    (sb) => sb.from('sct_league_ranks').select('team_number, rank').eq('region', ourLeague?.region ?? '').eq('league', ourLeague?.league ?? ''),
+    { enabled: !!ourLeague?.region },
+  );
+  const leagueOf = (n: number) =>
+    n === ourTeam && ourLeague ? ourLeague.rank : leagueTable.data?.find((r) => r.team_number === n)?.rank ?? null;
+  const hasLeague = !!ourLeague || (leagueTable.data?.length ?? 0) > 0;
   if (!ctx.event)
-    return ctx.source === 'manual' ? (
-      <Banner tone="info" title="This event isn't on FTCScout">Rankings and match results appear here automatically if it gets published there. Scouting and insights work either way.</Banner>
-    ) : (
-      <EmptyState title="No event data yet" body="FTCScout hasn't published this event. Check the code, or add the event manually." />
+    return (
+      <div className="space-y-3">
+        {ctx.source === 'manual' ? (
+          <Banner tone="info" title="This event isn't on FTCScout">Rankings and match results appear here automatically if it gets published there. Scouting and insights work either way.</Banner>
+        ) : (
+          <EmptyState title="No event data yet" body="FTCScout hasn't published this event. Check the code, or add the event manually." />
+        )}
+        <LeagueApiSetup />
+      </div>
     );
   const e = ctx.event;
   const rows = [...ctx.teams].sort((a, b) => (a.stats?.rank ?? 999) - (b.stats?.rank ?? 999) || a.number - b.number);
@@ -68,7 +85,11 @@ export function EventView({ ctx, stats, onTeam }: { ctx: EventContext; stats: Re
           keyOf={(t) => t.number}
           empty={<EmptyState title="Rankings appear once qualification matches are played" />}
           columns={[
-            { id: 'rank', header: '#', align: 'right', sort: (t) => t.stats?.rank ?? 999, cell: (t) => t.stats?.rank ?? '–' },
+            // League rank first: it's the rank FTC shows on the scoreboard at league meets.
+            ...(hasLeague
+              ? [{ id: 'league', header: <span title="League rank (FIRST, or typed from the scoreboard for our team)">League</span>, align: 'right' as const, sort: (t: (typeof rows)[number]) => leagueOf(t.number) ?? 999, cell: (t: (typeof rows)[number]) => <span className="font-semibold">{leagueOf(t.number) ?? '–'}</span> }]
+              : []),
+            { id: 'rank', header: hasLeague ? 'Event' : '#', align: 'right', sort: (t) => t.stats?.rank ?? 999, cell: (t) => t.stats?.rank ?? '–' },
             {
               id: 'team',
               header: 'Team',
@@ -148,7 +169,8 @@ export function EventView({ ctx, stats, onTeam }: { ctx: EventContext; stats: Re
         ) : (
           <EmptyState icon={<Award />} title="No awards announced yet" body="They appear here as soon as they're published." />
         ))}
-      <p className="text-[11.5px] text-faint">Rankings, matches and awards from FTCScout{ctx.live ? ' · refreshing every minute' : ''}.</p>
+      <p className="text-[11.5px] text-faint">Rankings, matches and awards from FTCScout{ctx.live ? ' · refreshing every minute' : ''}. League ranks from FIRST.</p>
+      <LeagueApiSetup />
     </div>
   );
 }

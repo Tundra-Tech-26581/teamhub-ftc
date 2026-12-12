@@ -10,6 +10,7 @@ import { IconButton, cn, toast } from '@teamhub/ui';
 import { friendlyError, useCan, useMe, useModuleSettings, useSupabase } from '@teamhub/sdk';
 import { clockText, delayMinutes, scheduleFromFtc } from '../flow';
 import type { EventContext } from './event';
+import { RankLine } from './ranks';
 
 const minutesOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
@@ -102,6 +103,7 @@ export function NextMatch({ ctx }: { ctx: EventContext }) {
                     ? `${r.matchesAway} match${r.matchesAway === 1 ? '' : 'es'} away`
                     : ''}
             </span>
+            <RankLine team={r.team} ctx={ctx} className="basis-full" />
             {r.eta && r.away! > 0 && queueMinutes > 0 && (
               <span className={cn('inline-flex items-center gap-1 text-[12.5px]', r.away! <= queueMinutes ? 'font-semibold text-warning' : 'text-muted')}>
                 <BellRing className="size-3.5" aria-hidden />
@@ -111,7 +113,8 @@ export function NextMatch({ ctx }: { ctx: EventContext }) {
           </div>
         ) : (
           <p key={r.team} className="text-[13.5px] text-muted">
-            <span className="font-semibold tabular text-fg">{r.team}</span> has played all its qualification matches.
+            <span className="font-semibold tabular text-fg">{r.team}</span> has played all its qualification matches.{' '}
+            <RankLine team={r.team} ctx={ctx} />
           </p>
         ),
       )}

@@ -28,6 +28,7 @@ const TEXT: Record<string, string> = {
   'scouting.soon': 'says your match is coming up',
   'scouting.queue': 'says it’s time to queue for your match',
   'scouting.rank': 'says your team’s rank changed',
+  'scouting.league': 'says your team’s league rank changed',
   'push.test': 'Notifications are working on this device',
 };
 

@@ -155,3 +155,41 @@ describe('copying scouting between events', () => {
     expect(await db.denied(outsider, `select sct_copy_entries('AKM1', 'AKM3', true, true)`)).toBe(true);
   });
 });
+
+describe('league ranks', () => {
+  it('finds our league from FIRST, keeps its rankings, and lets the scoreboard rank win for the day', async () => {
+    const db = await createTestDb();
+    await db.applyConfig(withModules(['scouting']), true);
+    const admin = await db.user('Admin', { [TEAM_A]: 'mentor' }, { admin: true });
+    const scout = await db.user('Scout', { [TEAM_A]: 'member' });
+    // The API key: admins only, never readable.
+    expect(await db.denied(scout, `select sct_set_ftc_api_key('tundra', 'SECRET-KEY')`)).toBe(true);
+    await db.as(admin, `select sct_set_ftc_api_key('tundra', 'SECRET-KEY')`);
+    expect((await db.as(scout, 'select connected, error from sct_ftc_api_status()'))[0]).toEqual({ connected: true, error: null });
+    expect(await db.denied(scout, `select value from teamhub_private.config where key = 'ftc_api_auth'`)).toBe(true);
+    expect((await db.admin(`select convert_from(decode(value, 'base64'), 'UTF8') v from teamhub_private.config where key = 'ftc_api_auth'`))[0].v).toBe('tundra:SECRET-KEY');
+
+    // FIRST's answers (Team A is 12345).
+    await db.admin(`select sct_apply_team_events('2026–27', 12345, $1::jsonb)`, [JSON.stringify({ events: [
+      { code: 'USAKSCM1', regionCode: 'USAK', leagueCode: 'SC', dateStart: '2026-11-14T00:00:00' },
+      { code: 'USAKCMP', regionCode: 'USAK', leagueCode: null, dateStart: '2027-02-20T00:00:00' },
+    ] })]);
+    const ranks = (r: number) => JSON.stringify({ rankings: [{ rank: r, teamNumber: 12345, wins: 4, losses: 1, ties: 0, matchesPlayed: 5 }, { rank: 1, teamNumber: 22323 }] });
+    expect((await db.admin(`select sct_apply_league_ranks('2026–27', 'USAK', 'SC', $1::jsonb) n`, [ranks(7)]))[0].n).toBe(0); // first time: no "change"
+    expect((await db.as(scout, 'select rank, source, region, league from sct_league_rank(12345)'))[0]).toEqual({ rank: 7, source: 'first', region: 'USAK', league: 'SC' });
+    expect((await db.admin(`select sct_apply_league_ranks('2026–27', 'USAK', 'SC', $1::jsonb) n`, [ranks(5)]))[0].n).toBe(1);
+    expect((await db.admin(`select * from sct_alert_text('scouting:league:12345.5.7.f')`))[0]).toEqual({ title: '12345 is now 5th in the league', body: 'Up from 7th · FIRST’s league rankings'.replace('’', "'") });
+
+    // The scoreboard says 3rd: it wins for the day and tells the team.
+    await db.as(scout, `select sct_type_league_rank(12345, 3, 'USAKSCM2')`);
+    expect((await db.as(scout, 'select rank, source from sct_league_rank(12345)'))[0]).toEqual({ rank: 3, source: 'scoreboard' });
+    const notes = await db.admin(`select ref from notifications where type = 'scouting.league' and user_id = $1 order by id`, [scout]);
+    expect(notes.map((n) => n.ref)).toEqual(['scouting:league:12345.5.7.f', 'scouting:league:12345.3.5.s']);
+    // While the scoreboard rank is fresh, FIRST's older ranking doesn't send a notification.
+    expect((await db.admin(`select sct_apply_league_ranks('2026–27', 'USAK', 'SC', $1::jsonb) n`, [ranks(6)]))[0].n).toBe(0);
+    expect(await db.denied(scout, `select sct_type_league_rank(22323, 1)`)).toBe(true); // not our team
+    expect(await db.denied(scout, `insert into sct_league_typed (season, team_number, rank) values ('2026–27', 12345, 1)`)).toBe(true);
+    // Without pg_net (tests) asking FIRST does nothing rather than failing.
+    expect((await db.admin('select sct_league_request() n'))[0].n).toBe(0);
+  });
+});

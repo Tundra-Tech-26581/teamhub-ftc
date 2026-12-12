@@ -178,6 +178,10 @@ function LeadGuide({ canForms }: { canForms: boolean }) {
             late.
           </li>
           <li>
+            When the scoreboard shows rankings, tap the pencil next to <b>League</b> and type our league rank. The team
+            gets a notification, and FIRST’s published ranking takes over again the next day.
+          </li>
+          <li>
             Two events in one day? At the second one, tap <b>Copy it here</b> (or Insights &gt; <b>Copy from another
             event</b>) to bring over the first event’s pit interviews and match scouting. They count in averages and the
             pick list, but the new event’s matches still need scouting.

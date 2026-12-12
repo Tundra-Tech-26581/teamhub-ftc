@@ -217,3 +217,22 @@ to know what to keep when combining an update with these changes.
   `ui/stats.ts`, `ui/Guide.tsx`, `README.md`, `scouting.test.ts`.
 - **Undo:** restore the files; delete copies with `delete from sct_entries where copied_entry is not null`.
 
+## League rank first (`tabs/scouting/`, `tabs/competition-day/`), added December 2026
+
+- **What:** ranks are shown in the order the FTC scoreboard uses at league meets: league, then event, then state and
+  world (FTCScout season OPR ranks; state only if FTCScout's API offers a region filter for that region). League rank
+  comes from FIRST's FTC Events API (league rankings as published, usually after each meet) or is typed in from the
+  scoreboard (used for 12 hours). Either changing sends "scouting.league" notifications to the team. Rankings gets a
+  League column; Competition Day gets a League rank strip with "Update", and its rank tile is now "Event rank".
+- **API key:** an admin enters FIRST's API username and key on Scouting > Event ("League ranks from FIRST: Connect").
+  `sct_set_ftc_api_key` stores it base64 in `teamhub_private.config` (`ftc_api_auth`); nothing can read it back.
+  Chosen over a setup-wizard field to keep the wizard unchanged for updates.
+- **Server:** `sct_league_request` / `sct_league_collect` (cron, every 10 minutes, pg_net): each of our teams' events
+  (to find its region + league, once a day), then each league's rankings. Tables `sct_team_leagues`,
+  `sct_league_ranks`, `sct_league_typed`, `sct_api_requests`; `sct_league_rank(team)` picks scoreboard-today or FIRST.
+- **Database:** `tabs/scouting/migrations/008_league_ranks.sql`, `policies.sql`, `cron.sql`. Apply with `npm run setup` > Update.
+- **Files:** `ui/ranks.tsx` (new), `ui/NextMatch.tsx`, `ui/EventView.tsx`, `ui/Guide.tsx`, `client.tsx`, `module.ts`,
+  `README.md`, `scouting.test.ts`; `tabs/competition-day/ui/Routes.tsx` (slot `competition-day.ranks`);
+  `tabs/integrations/competition-day+scouting/ranks.tsx` (new), `client.tsx`; `database/functions/push/index.ts` (text).
+- **Undo:** "Disconnect" removes the key (sync stops); restore the files to remove the display.
+

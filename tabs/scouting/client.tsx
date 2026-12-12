@@ -11,8 +11,18 @@ export default defineClient('teamhub-module:scouting', {
     'scouting.soon': { text: 'says your match is coming up' },
     'scouting.queue': { text: 'says it’s time to queue for your match' },
     'scouting.rank': { text: 'says your team’s rank changed' },
+    'scouting.league': { text: 'says your team’s league rank changed' },
   },
   entities: {
+    // "26581.4.7.s": team, new league rank, previous (0 = none), s = scoreboard / f = FIRST.
+    league: {
+      label: 'League rank',
+      icon: ScanSearch,
+      fetch: async (_sb, id) => {
+        const [team, rank] = id.split('.');
+        return team && rank ? { title: `${team}: ${rank} in the league`, href: '/scouting' } : null;
+      },
+    },
     // "AKM2.26581": event code, our team.
     rank: {
       label: 'Rank',

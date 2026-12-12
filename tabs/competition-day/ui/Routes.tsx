@@ -142,6 +142,7 @@ function Live({ active, teamNumber }: { active: Active; teamNumber: number }) {
   if (!e || !ours.length)
     return (
       <div className="space-y-4">
+        <Slot name="competition-day.ranks" props={{ eventCode: active.event_code, teamNumber }} />
         <Slot name="competition-day.no-ftcscout" props={{ eventCode: active.event_code, teamNumber }} />
         <Banner tone="info" title={e ? 'Our schedule isn’t on FTCScout yet' : 'FTCScout doesn’t have this event yet'}>
           Results and rankings appear here as soon as they’re published. Pit notes work now.
@@ -208,8 +209,10 @@ function Live({ active, teamNumber }: { active: Active; teamNumber: number }) {
           {ours.length ? 'Watch for alliance selection and elimination matches. They appear here automatically.' : 'It appears here as soon as the event publishes it.'}
         </Banner>
       )}
+      {/* Tundra Tech customization: league rank (what the scoreboard shows) comes first, from Scouting. */}
+      <Slot name="competition-day.ranks" props={{ eventCode: active.event_code, teamNumber }} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile label="Our rank" value={us?.stats?.rank ?? '–'} hint={`of ${e.teams.length}`} />
+        <StatTile label="Event rank" value={us?.stats?.rank ?? '–'} hint={`of ${e.teams.length}`} />
         <StatTile label="Record" value={us?.stats ? `${us.stats.wins}-${us.stats.losses}-${us.stats.ties}` : '–'} />
         <StatTile label="Ranking points" value={us?.stats?.rp?.toFixed(2) ?? '–'} />
         <StatTile label="OPR" value={us?.stats?.opr?.totalPointsNp.toFixed(1) ?? '–'} />

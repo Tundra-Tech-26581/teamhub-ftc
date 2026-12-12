@@ -58,3 +58,25 @@ begin
   if to_regprocedure('public.sct_copy_entries(text, text, boolean, boolean, int[])') is null then return; end if;
   revoke execute on function sct_copy_entries(text, text, boolean, boolean, int[]) from public, anon;
 end $$;
+
+-- League ranks (FIRST's API and the scoreboard). Written only by the server and the functions below.
+do $$
+begin
+  if to_regclass('public.sct_league_ranks') is null then return; end if;
+  alter table sct_team_leagues enable row level security;
+  alter table sct_league_ranks enable row level security;
+  alter table sct_league_typed enable row level security;
+  alter table sct_api_requests enable row level security;
+  create policy sct_team_leagues_read on sct_team_leagues for select to authenticated using (teamhub_is_active());
+  create policy sct_league_ranks_read on sct_league_ranks for select to authenticated using (teamhub_is_active());
+  create policy sct_league_typed_read on sct_league_typed for select to authenticated using (teamhub_is_active());
+  create policy sct_api_requests_read on sct_api_requests for select to authenticated using (teamhub_is_admin());
+  revoke execute on function sct_league_request() from public, anon, authenticated;
+  revoke execute on function sct_league_collect() from public, anon, authenticated;
+  revoke execute on function sct_apply_team_events(text, int, jsonb) from public, anon, authenticated;
+  revoke execute on function sct_apply_league_ranks(text, text, text, jsonb) from public, anon, authenticated;
+  revoke execute on function sct_notify_league(int, int, int, text) from public, anon, authenticated;
+  revoke execute on function sct_api_note(text) from public, anon, authenticated;
+  revoke execute on function sct_set_ftc_api_key(text, text) from public, anon;
+  revoke execute on function sct_type_league_rank(int, int, text) from public, anon;
+end $$;

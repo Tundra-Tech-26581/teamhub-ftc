@@ -5,3 +5,7 @@ select cron.schedule('sct_match_alerts', '* * * * *', $$ select public.sct_send_
 -- (Turned off in the setup wizard by unticking "Rank notifications".)
 select cron.schedule('sct_rank_request', '*/2 * * * *', $$ select public.sct_rank_request() where {{settings.rankAlerts}} $$);
 select cron.schedule('sct_rank_collect', '1-59/2 * * * *', $$ select public.sct_rank_collect() $$);
+-- League ranks from FIRST's FTC Events API (only once an admin has entered the API key): ask every 10 minutes, read
+-- the answers 3 minutes later.
+select cron.schedule('sct_league_request', '*/10 * * * *', $$ select public.sct_league_request() $$);
+select cron.schedule('sct_league_collect', '3-59/10 * * * *', $$ select public.sct_league_collect() $$);

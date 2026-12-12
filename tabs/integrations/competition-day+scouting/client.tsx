@@ -41,11 +41,18 @@ function ScoutThisMatch({ match, eventCode }: { match: FtcMatch; eventCode: stri
 
 // Our schedule from the paper (Scouting) when FTCScout has nothing; loads only on Competition Day.
 const PaperSchedule = lazy(() => import('./schedule'));
+// League rank (what the scoreboard shows) on Competition Day.
+const LeagueRankStrip = lazy(() => import('./ranks'));
 
 const client: IntegrationClient = {
   id: 'competition-day+scouting',
   slots: {
     'competition-day.match': ScoutThisMatch,
+    'competition-day.ranks': (p: ComponentProps<typeof LeagueRankStrip>) => (
+      <Suspense fallback={null}>
+        <LeagueRankStrip {...p} />
+      </Suspense>
+    ),
     'competition-day.no-ftcscout': (p: ComponentProps<typeof PaperSchedule>) => (
       <Suspense fallback={null}>
         <PaperSchedule {...p} />

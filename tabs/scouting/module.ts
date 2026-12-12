@@ -52,7 +52,7 @@ export default defineModule({
   }),
   permissions,
   suggestedPositions: ['Scouting Lead'],
-  entities: ['entry', 'match', 'rank'],
+  entities: ['entry', 'match', 'rank', 'league'],
   buckets: [],
   toolLinkSlots: ['scouting_sheet', 'ftcscout'],
   widgets: [],
