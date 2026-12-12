@@ -12,7 +12,7 @@ export interface Battery {
 export interface BatLog {
   id: number;
   battery_id: string;
-  kind: 'charged' | 'tested' | 'used' | 'note';
+  kind: 'charged' | 'tested' | 'used' | 'note' | 'charging' | 'in_robot';
   voltage: number | null;
   note: string | null;
   at: string;
@@ -28,9 +28,12 @@ export const useBatteries = () => useRows<Battery>(['batteries', 'list'], (sb) =
 export const useBatLogs = () => useRows<BatLog>(['batteries', 'logs'], (sb) => sb.from('bat_logs').select('*').order('at', { ascending: false }).limit(2000));
 export const useBatSettings = () => useModuleSettings<BatSettings>('batteries');
 
-export type BatState = 'charged' | 'needs_charge' | 'weak' | 'unknown' | 'retired';
+export type BatState = 'in_robot' | 'charging' | 'charged' | 'needs_charge' | 'weak' | 'unknown' | 'retired';
 
-/** Derives status from the log: last charge vs. later use, staleness, and the latest voltage after charging. */
+/** Log kinds that say where a battery physically is. The newest one wins for "on charger" and "in robot". */
+const PLACE_KINDS: BatLog['kind'][] = ['charging', 'charged', 'used', 'in_robot'];
+
+/** Derives status from the log: where it is, last charge vs. later use, staleness, and the latest voltage after charging. */
 export function batteryStatus(b: Battery, logs: BatLog[], s: BatSettings): { state: BatState; voltage: number | null; lastCharged: string | null; cycles: number; volts: number[] } {
   const mine = logs.filter((l) => l.battery_id === b.id);
   const volts = mine.filter((l) => l.voltage != null).map((l) => Number(l.voltage)).reverse();
@@ -39,6 +42,8 @@ export function batteryStatus(b: Battery, logs: BatLog[], s: BatSettings): { sta
   const lastUse = mine.find((l) => l.kind === 'used');
   const cycles = mine.filter((l) => l.kind === 'charged').length;
   if (b.retired) return { state: 'retired', voltage, lastCharged: lastCharge?.at ?? null, cycles, volts };
+  const place = mine.find((l) => PLACE_KINDS.includes(l.kind))?.kind;
+  if (place === 'charging' || place === 'in_robot') return { state: place, voltage, lastCharged: lastCharge?.at ?? null, cycles, volts };
   const latestTestAfterCharge = lastCharge ? mine.find((l) => l.voltage != null && l.at >= lastCharge.at) : undefined;
   let state: BatState = 'unknown';
   if (lastCharge) {
@@ -51,7 +56,9 @@ export function batteryStatus(b: Battery, logs: BatLog[], s: BatSettings): { sta
   return { state, voltage, lastCharged: lastCharge?.at ?? null, cycles, volts };
 }
 
-export const STATE_LABEL: Record<BatState, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
+export const STATE_LABEL: Record<BatState, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'accent' }> = {
+  in_robot: { label: 'In robot', tone: 'accent' },
+  charging: { label: 'On charger', tone: 'neutral' },
   charged: { label: 'Charged', tone: 'success' },
   needs_charge: { label: 'Needs charging', tone: 'warning' },
   weak: { label: 'Weak (consider retiring)', tone: 'danger' },

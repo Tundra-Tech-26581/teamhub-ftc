@@ -13,6 +13,16 @@ describe('battery status', () => {
     expect(batteryStatus(b, [log('charged', 72)], S).state).toBe('needs_charge');
     expect(batteryStatus(b, [log('tested', 0.5, 12.2), log('charged', 1)], S).state).toBe('weak');
   });
+
+  it('on charger and in robot follow the newest place entry', () => {
+    expect(batteryStatus(b, [log('charging', 1)], S).state).toBe('charging');
+    expect(batteryStatus(b, [log('charging', 100), log('used', 101)], S).state).toBe('charging');
+    expect(batteryStatus(b, [log('charged', 0.5), log('charging', 1)], S).state).toBe('charged');
+    expect(batteryStatus(b, [log('in_robot', 0.5), log('charged', 1)], S).state).toBe('in_robot');
+    expect(batteryStatus(b, [log('tested', 0.2, 13.4), log('in_robot', 0.5), log('charged', 1)], S).state).toBe('in_robot');
+    expect(batteryStatus(b, [log('used', 0.2), log('in_robot', 0.5), log('charged', 1)], S).state).toBe('needs_charge');
+    expect(batteryStatus(b, [log('charging', 0.5), log('charged', 1)], S).cycles).toBe(1);
+  });
 });
 
 describe('battery RLS + pruning', () => {
@@ -25,6 +35,17 @@ describe('battery RLS + pruning', () => {
     expect(await db.denied(member, `insert into bat_batteries (label) values ('B1')`)).toBe(true);
     const [{ id }] = await db.as(captain, `insert into bat_batteries (label) values ('B1') returning id`);
     await db.as(member, `insert into bat_logs (battery_id, kind, voltage, by) values ($1, 'tested', 13.1, $2)`, [id, member]);
+    // Bulk "mark charged" is one multi-row insert; its Undo deletes exactly those rows (own rows only).
+    const bulk = await db.as(member, `insert into bat_logs (battery_id, kind, by) values ($1, 'charged', $2), ($1, 'used', $2) returning id`, [id, member]);
+    expect(bulk).toHaveLength(2);
+    // Migration 002 allows the place kinds; anything else is still rejected.
+    await db.as(member, `insert into bat_logs (battery_id, kind, by) values ($1, 'charging', $2), ($1, 'in_robot', $2)`, [id, member]);
+    expect(await db.denied(member, `insert into bat_logs (battery_id, kind, by) values ('${id}', 'lost', '${member}')`)).toBe(true);
+    await db.admin(`delete from bat_logs where kind in ('charging', 'in_robot')`);
+    const [{ id: captainLog }] = await db.as(captain, `insert into bat_logs (battery_id, kind, by) values ($1, 'charged', $2) returning id`, [id, captain]);
+    await db.as(member, `delete from bat_logs where id = any($1)`, [[...bulk.map((r: { id: number }) => r.id), captainLog]]);
+    expect((await db.admin(`select count(*)::int n from bat_logs where id = $1`, [captainLog]))[0].n).toBe(1);
+    expect((await db.admin(`select count(*)::int n from bat_logs where kind in ('charged', 'used')`))[0].n).toBe(1);
     await db.admin(`insert into bat_logs (battery_id, kind, at) select $1, 'used', now() - (g || ' minutes')::interval from generate_series(1, 210) g`, [id]);
     expect((await db.admin(`select count(*)::int n from bat_logs`))[0].n).toBe(200);
   });

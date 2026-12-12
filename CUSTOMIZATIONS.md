@@ -88,3 +88,21 @@ to know what to keep when combining an update with these changes.
     badge, and the event page banner).
 - **Undo:** remove the files and edits above; `evt_signups` can then be dropped.
 
+## Faster battery logging (`tabs/batteries/`), added December 2026
+
+- **What:** **Charged** logs in one tap (a toast offers "Add voltage", saved as a test reading); **Select** marks
+  several batteries charged, used or on the charger at once with Undo; **Labels** prints QR codes that open
+  `/batteries?b=<id>` with that battery highlighted; new **On charger** and **In robot** states, with **Into robot**
+  logging the previous robot battery (same team) as used; a **Swap battery** dialog (header button, or **Swap** on the
+  battery in the robot) listing ready batteries first; quick-pick voltages in Test; keyboard shortcuts
+  (S, O, C, R, U, T, N on the battery under the pointer; 1–9 in the swap list).
+- **Why:** logging was slow enough that it only happened when one person was dedicated to it.
+- **Database:** `tabs/batteries/migrations/002_locations.sql` widens the `bat_logs.kind` check to allow
+  `charging` and `in_robot` (existing rows stay valid; older site versions ignore the new kinds). Apply with
+  `npm run setup` > Update.
+- **Files:** `tabs/batteries/ui/Routes.tsx` (screens), `tabs/batteries/ui/data.ts` (new kinds and states in
+  `batteryStatus()`), `tabs/batteries/README.md`, `tabs/batteries/batteries.test.ts`, and the migration above. If an
+  update changes `Routes.tsx` or `data.ts`, keep upstream's version and re-add these features. If upstream ever adds
+  its own `002_` migration, renumber ours to the next free number.
+- **Undo:** restore the changed files from upstream and delete this section. Keep the migration (migrations are never
+  removed); the extra kinds are harmless.
