@@ -80,3 +80,14 @@ begin
   revoke execute on function sct_set_ftc_api_key(text, text) from public, anon;
   revoke execute on function sct_type_league_rank(int, int, text) from public, anon;
 end $$;
+
+-- Shorter notifications and the faster league sync (009): server only, except the admin "check now" and status.
+do $$
+begin
+  if to_regprocedure('public.sct_push_text(text, text)') is null then return; end if;
+  revoke execute on function sct_push_text(text, text) from public, anon, authenticated;
+  revoke execute on function sct_ftc_get(text, text, int, text, text) from public, anon, authenticated;
+  revoke execute on function sct_apply_league_ranks_checked(text, text, text, jsonb) from public, anon, authenticated;
+  revoke execute on function sct_league_sync_now() from public, anon;
+  revoke execute on function sct_league_status() from public, anon;
+end $$;

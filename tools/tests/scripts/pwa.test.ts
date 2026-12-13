@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { manifest, serviceWorker } from '../../../dashboard/pwa';
 
@@ -28,5 +29,17 @@ describe('installable app (dashboard/pwa.ts)', () => {
     expect(sw).toContain('if (u.href.startsWith(scope)) url = u.href;');
     // It must parse as JavaScript.
     expect(() => new Function(sw)).not.toThrow();
+  });
+
+  it('shows a white-on-transparent status-bar icon, not the app icon (which Android draws as a white square)', () => {
+    const sw = serviceWorker('branding/apple-touch-icon.png');
+    expect(sw).toContain("'badges/' + badgeName + '.png'");
+    expect(sw).not.toContain('badge: icon');
+    for (const name of ['default', 'match', 'queue', 'rank']) {
+      const png = readFileSync(`dashboard/public/badges/${name}.png`);
+      // A PNG with an alpha channel (colour type 6 = RGBA).
+      expect(png.subarray(1, 4).toString()).toBe('PNG');
+      expect(png[25]).toBe(6);
+    }
   });
 });

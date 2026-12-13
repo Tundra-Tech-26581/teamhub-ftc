@@ -236,3 +236,18 @@ to know what to keep when combining an update with these changes.
   `tabs/integrations/competition-day+scouting/ranks.tsx` (new), `client.tsx`; `database/functions/push/index.ts` (text).
 - **Undo:** "Disconnect" removes the key (sync stops); restore the files to remove the display.
 
+## Competition-day notification fixes (`tabs/scouting/`, push), added December 2026
+
+- **Shorter notifications:** what matters is in the title so it reads without expanding ("Queue now: Q12 · Red",
+  "Q12 in 35 min · Red", "League rank: 4th (up from 7th)", "Event rank: 4th"), with one short detail line.
+  `sct_push_text(type, ref)` (migration `009_short_alerts.sql`) replaces `sct_alert_text` in the push function.
+- **Status-bar icon:** Android draws the small notification icon from its transparency only; the app icon has none,
+  so it showed as a white square. `dashboard/public/badges/*.png` are white Lucide symbols on transparent (bell,
+  flag = coming up, bell-ring = queue now, trophy = ranks); the push payload names one (`badge`) and the service
+  worker (`dashboard/pwa.ts`) uses it. Test: `tools/tests/scripts/pwa.test.ts`.
+- **League sync:** rankings are asked for as soon as a team's league is found, every 5 minutes (answers read every
+  minute), with clear notes for admins (wrong key, no league events, no rankings yet) and a "Check now" button
+  (`sct_league_sync_now`, `sct_league_status`). End-to-end test with a pg_net stand-in in `scouting.test.ts`.
+- **Database:** `009_short_alerts.sql`, `policies.sql`, `cron.sql`. Apply with `npm run setup` > Update (also
+  redeploys the push function).
+

@@ -10,6 +10,14 @@ import { Button, Dialog, IconButton, Input, cn, toast } from '@teamhub/ui';
 import { friendlyError, gql, ordinal, useCan, useMe, useSupabase } from '@teamhub/sdk';
 import type { EventContext } from './event';
 
+interface LeagueStatus {
+  connected: boolean;
+  synced_at: string | null;
+  error: string | null;
+  leagues: { team: number; region: string; league: string; ranked: number }[];
+  waiting: number;
+}
+
 export interface LeagueRank {
   rank: number;
   source: 'scoreboard' | 'first';
@@ -152,8 +160,25 @@ export function LeagueApiSetup() {
   const qc = useQueryClient();
   const status = useQuery({
     queryKey: ['scouting', 'ftc-api'],
-    queryFn: async () => (((await sb.rpc('sct_ftc_api_status')).data ?? []) as { connected: boolean; synced_at: string | null; error: string | null }[])[0] ?? null,
+    refetchInterval: (q) => ((q.state.data as { waiting?: number } | null)?.waiting ? 15_000 : false),
+    queryFn: async () => {
+      const r = await sb.rpc('sct_league_status');
+      if (!r.error) return r.data as LeagueStatus | null;
+      // Before database update 009: the older, shorter status.
+      const old = (((await sb.rpc('sct_ftc_api_status')).data ?? []) as { connected: boolean; synced_at: string | null; error: string | null }[])[0];
+      return old ? { ...old, leagues: [], waiting: 0 } : null;
+    },
   });
+  const [checking, setChecking] = useState(false);
+  const checkNow = async () => {
+    setChecking(true);
+    const { error } = await sb.rpc('sct_league_sync_now');
+    setChecking(false);
+    if (error) return toast.error(friendlyError(error));
+    toast.success('Asked FIRST. League ranks update within a minute or two.');
+    setTimeout(() => qc.invalidateQueries({ queryKey: ['scouting'] }), 20_000);
+    qc.invalidateQueries({ queryKey: ['scouting', 'ftc-api'] });
+  };
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState('');
   const [key, setKey] = useState('');
@@ -172,20 +197,33 @@ export function LeagueApiSetup() {
   const s = status.data;
   return (
     <>
-      <p className="text-[12px] text-muted">
-        League ranks from FIRST:{' '}
-        {s?.connected ? (
-          <>
-            connected{s.synced_at ? `, last update ${new Date(s.synced_at).toLocaleString()}` : ', waiting for the first update'}
-            {s.error && <span className="text-warning"> · {s.error}</span>}
-          </>
-        ) : (
-          'not connected'
-        )}{' '}
-        <button className="font-medium text-accent hover:underline" onClick={() => setOpen(true)}>
-          {s?.connected ? 'Change' : 'Connect'}
-        </button>
-      </p>
+      <div className="space-y-0.5 text-[12px] text-muted">
+        <p>
+          League ranks from FIRST:{' '}
+          {s?.connected ? (
+            <>
+              connected{s.synced_at ? `, last update ${new Date(s.synced_at).toLocaleString()}` : ', waiting for the first update'}
+              {s.waiting > 0 && ' · asking FIRST…'}
+            </>
+          ) : (
+            'not connected'
+          )}{' '}
+          {s?.connected && (
+            <button className="font-medium text-accent hover:underline disabled:opacity-50" disabled={checking} onClick={checkNow}>
+              Check now
+            </button>
+          )}{' '}
+          <button className="font-medium text-accent hover:underline" onClick={() => setOpen(true)}>
+            {s?.connected ? 'Change key' : 'Connect'}
+          </button>
+        </p>
+        {s?.connected && s.leagues.length > 0 && (
+          <p>
+            {s.leagues.map((l) => `${l.team}: ${l.region} ${l.league} league (${l.ranked} teams ranked)`).join(' · ')}
+          </p>
+        )}
+        {s?.error && <p className="text-warning">{s.error}</p>}
+      </div>
       {open && (
         <Dialog
           open

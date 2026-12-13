@@ -6,12 +6,13 @@ import { fixtureData, mockScoutingEvent } from './scouting-fixture';
 test('league rank comes first in Scouting and on Competition Day @phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   const league = [{ rank: 4, source: 'scoreboard', at: new Date().toISOString(), region: 'USAK', league: 'SC' }];
-  await mockScoutingEvent(page, 'event', { sct_league_rank: league, sct_ftc_api_status: [{ connected: true, synced_at: new Date().toISOString(), error: null }] });
+  await mockScoutingEvent(page, 'event', { sct_league_rank: league, sct_league_status: { connected: true, synced_at: new Date().toISOString(), error: null, leagues: [{ team: 12345, region: 'USAK', league: 'SC', ranked: 14 }], waiting: 0 } });
   await page.goto('/scouting');
   await expect(page.getByText('4th').first()).toBeVisible();
   await expect(page.getByText('(scoreboard)').first()).toBeVisible();
   await expect(page.getByRole('columnheader', { name: /League/ })).toBeVisible();
   await expect(page.getByText(/League ranks from FIRST: connected/)).toBeVisible();
+  await expect(page.getByText('12345: USAK SC league (14 teams ranked)')).toBeVisible();
 
   const { config } = await mockSupabase(page, { rpc: { sct_league_rank: league }, tables: { comp_active: [] } });
   await mockSupabase(page, {

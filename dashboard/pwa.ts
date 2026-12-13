@@ -57,11 +57,15 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' };
   }
   const icon = new URL(${JSON.stringify(iconPath)}, self.registration.scope).href;
+  // The small status-bar icon: Android draws only its transparent/opaque shape, so it must be a white symbol on a
+  // transparent background (the app icon showed as a plain white square). One per kind of notification.
+  const badgeName = ['match', 'queue', 'rank'].indexOf(data.badge) >= 0 ? data.badge : 'default';
+  const badge = new URL('badges/' + badgeName + '.png', self.registration.scope).href;
   event.waitUntil(
     self.registration.showNotification(String(data.title || 'TeamHub').slice(0, 120), {
       body: String(data.body || '').slice(0, 300),
       icon,
-      badge: icon,
+      badge,
       tag: data.tag ? String(data.tag) : undefined,
       data: { url: String(data.url || '') },
     }),

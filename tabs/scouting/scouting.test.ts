@@ -193,3 +193,68 @@ describe('league ranks', () => {
     expect((await db.admin('select sct_league_request() n'))[0].n).toBe(0);
   });
 });
+
+describe('league sync end to end (pg_net stand-in)', () => {
+  it('finds the league, asks for its rankings right away, stores them, and explains problems to admins', async () => {
+    const db = await createTestDb();
+    await db.applyConfig(withModules(['scouting']), true);
+    const admin = await db.user('Admin', { [TEAM_A]: 'mentor' }, { admin: true });
+    const scout = await db.user('Scout', { [TEAM_A]: 'member' });
+    // Stand-in for pg_net: requests are logged; the test plays FIRST and writes the answers.
+    for (const sql of [
+      'create schema if not exists net',
+      'create table net.calls (id bigserial primary key, url text, headers jsonb)',
+      'create table net._http_response (id bigint, status_code int, content_type text, headers jsonb, content text, timed_out boolean, error_msg text, created timestamptz default now())',
+      `create function net.http_get(url text, params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint
+        language sql as $$ insert into net.calls (url, headers) values (url, headers) returning id $$`,
+    ])
+      await db.admin(sql);
+    const answer = async (status: number, body: unknown, url = '') => {
+      const [c] = await db.admin(`select id, url, headers from net.calls where id not in (select id from net._http_response) and url like '%' || $1 || '%' order by id limit 1`, [url]);
+      await db.admin(`insert into net._http_response (id, status_code, content) values ($1, $2, $3)`, [c.id, status, JSON.stringify(body)]);
+      return c as { url: string; headers: Record<string, string> };
+    };
+
+    expect((await db.admin('select sct_league_request() n'))[0].n).toBe(0); // no key yet
+    await db.as(admin, `select sct_set_ftc_api_key('tundra', 'KEY')`);
+    expect(await db.denied(scout, 'select sct_league_sync_now()')).toBe(true);
+    expect((await db.as(admin, 'select sct_league_sync_now() n'))[0].n).toBe(2); // both teams' events
+    const ev = await answer(200, { events: [{ code: 'USAKSCM2', regionCode: 'USAK', leagueCode: 'SC', dateStart: '2026-12-12T00:00:00' }] }, 'teamNumber=12345');
+    await answer(200, { events: [{ code: 'USAKCMP', regionCode: 'USAK', leagueCode: null, dateStart: '2027-02-20T00:00:00' }] }, 'teamNumber=');
+    expect(ev.url).toBe('https://ftc-api.firstinspires.org/v2.0/2026/events?teamNumber=12345');
+    expect(ev.headers.Authorization).toBe(`Basic ${Buffer.from('tundra:KEY').toString('base64')}`);
+    await db.admin('select sct_league_collect()');
+    // The league was found and its rankings asked for in the same step.
+    const rk = await answer(200, { rankings: [{ rank: 2, teamNumber: 12345 }, { rank: 1, teamNumber: 22323 }] }, 'rankings');
+    expect(rk.url).toBe('https://ftc-api.firstinspires.org/v2.0/2026/leagues/rankings/USAK/SC');
+    await db.admin('select sct_league_collect()');
+    expect((await db.as(scout, 'select rank, source from sct_league_rank(12345)'))[0]).toEqual({ rank: 2, source: 'first' });
+    const status = (await db.as(admin, 'select sct_league_status() s'))[0].s;
+    // Team B has no league events: explained, and Team A's league still works.
+    expect(status).toMatchObject({ connected: true, waiting: 0, leagues: [{ team: 12345, region: 'USAK', league: 'SC', ranked: 2 }] });
+    expect(status.synced_at).toBeTruthy();
+
+    // A wrong key is explained.
+    await db.admin('select sct_league_request()');
+    await answer(401, { message: 'Unauthorized' }, 'rankings');
+    await db.admin('select sct_league_collect()');
+    expect((await db.as(admin, 'select sct_league_status() s'))[0].s.error).toMatch(/didn't accept the API username or key/);
+    expect((await db.as(scout, 'select sct_league_status() s'))[0].s.error).toBeNull(); // details for admins only
+
+    // Phone text is short.
+    expect((await db.admin(`select * from sct_push_text('scouting.league', 'scouting:league:12345.2.5.f')`))[0]).toEqual({ title: 'League rank: 2nd (up from 5th)', body: '12345 · FIRST league rankings' });
+  });
+
+  it('puts the match in the title for match notifications', async () => {
+    const db = await createTestDb();
+    await db.applyConfig(withModules(['scouting']), true);
+    const ours = await db.user('Ours', { [TEAM_A]: 'member' });
+    const at = new Date(Date.now() + 15 * 60_000).toISOString();
+    await db.as(ours, `insert into sct_events (code, name, schedule) values ('AKM2', 'League Meet 2', $1::jsonb)`, [JSON.stringify([{ n: 12, red: [12345, 22222], blue: [33333, 44444], at }])]);
+    const [q] = await db.admin(`select * from sct_push_text('scouting.queue', 'scouting:match:AKM2.12.12345')`);
+    expect(q.title).toBe('Queue now: Q12 · Red');
+    expect(q.body).toMatch(/^12345 with 22222 · starts ~\d{1,2}:\d{2} [AP]M$/);
+    const [s] = await db.admin(`select * from sct_push_text('scouting.soon', 'scouting:match:AKM2.12.12345')`);
+    expect(s.title).toMatch(/^Q12 in 1[45] min · Red$/);
+  });
+});
