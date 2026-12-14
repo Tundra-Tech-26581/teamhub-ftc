@@ -1,0 +1,8 @@
+# Only twa-manifest.json and README.md are kept. Everything else here is made by `bubblewrap update` / `build`.
+*
+!.gitignore
+!twa-manifest.json
+!README.md
+# Never commit the signing key: anyone with it could publish an update that replaces the team's app.
+*.keystore
+*.jks

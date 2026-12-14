@@ -352,3 +352,14 @@ to know what to keep when combining an update with these changes.
     `UserMenu` before Sign out.
   - `dashboard/src/core/shell/Shell.tsx`: imports and calls `useAutoFullscreen()`.
 - **Undo:** remove those lines and the new files.
+
+## Android app (`android/`), added December 2026
+
+- **What:** a Trusted Web Activity made with Google's Bubblewrap: an Android app ("Upstream",
+  `org.tundratechftc.teamhub`) that opens the live site full screen in Chrome, with notifications through Chrome and a
+  web-view fallback on devices without Chrome. Made for the team's Fire HD 10, where browsers can't install TeamHub.
+- **Files:** `android/twa-manifest.json` (the app's settings), `android/README.md` (key, fingerprint, build, install),
+  `android/.gitignore` (keeps the signing key and generated project out of git). After step 2 of the README:
+  `dashboard/public/.well-known/assetlinks.json` (the key's fingerprint, so Chrome trusts the app; Vite copies it into
+  the site). No upstream TeamHub files are changed.
+- **Undo:** delete `android/` and `dashboard/public/.well-known/assetlinks.json`; uninstall the app from devices.
