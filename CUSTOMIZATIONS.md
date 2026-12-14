@@ -429,5 +429,9 @@ to know what to keep when combining an update with these changes.
   showed a green check without testing anything, and Cloudflare deployed whatever was pushed.
 - **How changes land now:** work happens on a branch and comes in as a pull request; after the checks pass, review and
   merge on GitHub, and Cloudflare deploys `main` as before.
-- **New files:** `.github/workflows/tundra-checks.yml`. No upstream files changed.
-- **Undo:** delete the file.
+- **Preview sites:** Cloudflare builds each branch as a preview (`npx wrangler preview`), which needs the empty
+  `"previews": {}` block added to `wrangler.jsonc`. The preview link shows on the pull request's Cloudflare check. A
+  preview uses the real database, so be careful testing anything that changes data.
+- **New files:** `.github/workflows/tundra-checks.yml`. Changed: `wrangler.jsonc` (the `previews` block; the setup
+  wizard writes this file, so keep the block if it rewrites it).
+- **Undo:** delete the workflow and the `previews` block.
