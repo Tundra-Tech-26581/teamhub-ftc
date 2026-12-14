@@ -19,6 +19,7 @@ import {
   Banner,
   Button,
   Card,
+  Checkbox,
   CardHeader,
   Dialog,
   EmptyState,
@@ -50,7 +51,9 @@ import {
   useTeams,
 } from '@teamhub/sdk';
 import {
+  ANNOUNCE,
   allianceKey,
+  countdownWord,
   clock,
   countsFor,
   formatClock,
@@ -71,6 +74,8 @@ import {
   useMatch,
   useMatchActions,
   useNow,
+  playCue,
+  unlockAudio,
   useRulesets,
   useWakeLock,
   type DrvMatch,
@@ -357,6 +362,7 @@ function BackToRuns() {
 }
 
 const SIDE = 'teamhub:drv:side';
+const ANNOUNCE_KEY = 'teamhub:drv:announce';
 
 /** Live scoring, step 2: the clock controls and +/- buttons. Works on a phone, tablet or laptop. */
 export function ScorerMatch() {
@@ -380,6 +386,15 @@ export function ScorerMatch() {
     }
   };
   const [sound, setSound] = useState(false);
+  const [announce, setAnnounceState] = useState(() => localStorage.getItem(ANNOUNCE_KEY) !== 'off');
+  const setAnnounce = (on: boolean) => {
+    setAnnounceState(on);
+    try {
+      localStorage.setItem(ANNOUNCE_KEY, on ? 'on' : 'off');
+    } catch {
+      /* fine */
+    }
+  };
   const [saving, setSaving] = useState(false);
   const live = m?.state === 'running';
   const now = useNow(!!m && (live || m.state === 'paused'), 200);
@@ -460,16 +475,18 @@ export function ScorerMatch() {
                 view.phase === 'paused' && 'text-muted',
               )}
             >
-              {formatClock(view.leftMs)}
+              {(view.phase === 'countdown' && countdownWord(view.elapsedMs)) || formatClock(view.leftMs)}
             </p>
             <p className="text-[12px] text-muted">
               {view.phase === 'ready'
                 ? 'Ready'
                 : over
                   ? 'Match over'
-                  : seg?.isBreak
-                    ? 'Transition'
-                    : seg?.period.name}
+                  : view.phase === 'countdown' || view.elapsedMs < 0
+                    ? 'Starting…'
+                    : seg?.isBreak
+                      ? 'Transition'
+                      : seg?.period.name}
               {view.phase === 'paused' && ' · paused'}
             </p>
           </div>
@@ -497,7 +514,7 @@ export function ScorerMatch() {
                 variant="primary"
                 size="lg"
                 icon={<Play className="size-5" />}
-                onClick={() => act.control(m.id, 'start')}
+                onClick={() => act.control(m.id, 'start', announce ? ANNOUNCE.leadMs : 0)}
               >
                 Start
               </Button>
@@ -624,10 +641,23 @@ export function ScorerMatch() {
             size="sm"
             variant="ghost"
             icon={sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-            onClick={() => setSound(!sound)}
+            onClick={() => {
+              if (!sound) {
+                unlockAudio();
+                setTimeout(() => playCue('unmute'), 400);
+              }
+              setSound(!sound);
+            }}
           >
             {sound ? 'Sounds on here' : 'Sounds off here'}
           </Button>
+          {m.state === 'ready' && (
+            <Checkbox
+              checked={announce}
+              onChange={setAnnounce}
+              label='Start with "This match begins in 3, 2, 1, GO"'
+            />
+          )}
           {!closed && m.state !== 'ready' && (
             <Button
               size="sm"

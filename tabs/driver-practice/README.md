@@ -21,11 +21,14 @@
   color with the match (auto, transition, driver-controlled, warning, last five seconds), a timeline of the periods,
   "+20 Hive tip" chips as points come in, "Counting the final score" after the buzzer, and the final score with the
   winner once the run is saved. Full screen, and it follows each new match by itself. `?team=<id>` pins it to one team.
-- **Sounds** (TV, and the scorer if turned on), after the field's audio cues in Competition Manual Table 9-1: a charge
-  at the start, beeps for the last seconds of every period (5 by default, set per period), a triple buzzer when auto
-  ends, a 3-2-1 at the end of the transition, bells when driver-controlled starts, a chime and a whistle at the
-  warning times (the last warning is the whistle), a 3-second buzzer at the end, and a foghorn when a running match
-  is cancelled or reset. Made in the browser; the TV needs one tap on its speaker button first.
+- **Sounds** (TV, and the scorer if turned on): the team's recorded field sounds in `sounds/` (see its README), timed
+  like the field (Competition Manual Table 9-1): the announcer's "This match begins in 3, 2, 1, GO" (Start waits
+  5.7 s for it; can be turned off per device on the scorer) with a big 3-2-1-GO on the TV, the charge at the start,
+  the end-of-auto buzzer, "Drivers, pick up your controllers" and "3-2-1" in the transition, the driver-controlled
+  start, chimes and whistle at warning times, the end buzzer, a results sound when the run is saved, and a foghorn
+  when a running match is cancelled. Countdown beeps for the last seconds of every period (5 by default, set per
+  period) are tones. The TV needs one tap on its speaker button first. A screen that hears about the start late joins
+  the recordings partway, so they stay in time with the clock.
 - **Counted after the period:** each way to score is "Live" or "After the period ends" (pieces at rest, parking). The
   scorer shows the after-period items in their own section, highlighted once the period is over (auto's during the
   transition), and on an **After the match** tab that opens when the buzzer sounds.

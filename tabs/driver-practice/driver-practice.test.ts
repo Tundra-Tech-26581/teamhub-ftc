@@ -99,5 +99,34 @@ describe('live practice scoring (RLS + functions)', () => {
     );
     await expect(db.as(member, `select drv_match_control($1, 'reset')`, [mid])).rejects.toThrow(/moved on/);
     expect((await db.as(member, `select drv_now() is not null ok`))[0].ok).toBe(true);
+
+    // 003: Start with the announcer puts the clock's start a few seconds ahead (capped at 15 s); other actions still work.
+    const [{ id: m2 }] = await db.as(
+      member,
+      `insert into drv_matches (team_id, ruleset_id, created_by) values ($1, $2, $3) returning id`,
+      [TEAM_A, rid, member],
+    );
+    const [lead] = await db.as(
+      member,
+      `select state, extract(epoch from started_at - now())::numeric(6,2) ahead from drv_match_control($1, 'start', 5680)`,
+      [m2],
+    );
+    expect(lead.state).toBe('running');
+    expect(Number(lead.ahead)).toBeCloseTo(5.68, 1);
+    expect((await db.as(member, `select state from drv_match_control($1, 'pause', 0)`, [m2]))[0].state).toBe(
+      'paused',
+    );
+    const [{ id: m3 }] = await db.as(
+      member,
+      `insert into drv_matches (team_id, ruleset_id, created_by) values ($1, $2, $3) returning id`,
+      [TEAM_A, rid, member],
+    );
+    const [capped] = await db.as(
+      member,
+      `select extract(epoch from started_at - now())::int ahead from drv_match_control($1, 'start', 999999)`,
+      [m3],
+    );
+    expect(capped.ahead).toBe(15);
+    await expect(db.as(other, `select drv_match_control($1, 'start', 0)`, [m3])).rejects.toThrow(/moved on/);
   });
 });

@@ -204,7 +204,8 @@ export interface Segment {
 }
 
 export interface ClockView {
-  phase: 'ready' | 'running' | 'paused' | 'over';
+  /** "countdown": Start was pressed with the announcer ("This match begins in 3, 2, 1, GO"); the clock hasn't run yet. */
+  phase: 'ready' | 'countdown' | 'running' | 'paused' | 'over';
   /** The period (or the break after it) the match is in. Null before the start. */
   segment: Segment | null;
   /** Milliseconds left in the current segment (counts down). */
@@ -236,7 +237,8 @@ export function segments(periods: Period[]): Segment[] {
 export function elapsed(m: ClockInput, nowMs: number): number {
   if (!m.started_at) return 0;
   const end = m.paused_at ? Date.parse(m.paused_at) : nowMs;
-  return Math.max(0, end - Date.parse(m.started_at) - num(m.paused_ms));
+  // Negative during the announcer's countdown: the match "starts" a few seconds after Start is pressed.
+  return end - Date.parse(m.started_at) - num(m.paused_ms);
 }
 
 export function clock(periods: Period[], m: ClockInput, nowMs: number): ClockView {
@@ -253,6 +255,16 @@ export function clock(periods: Period[], m: ClockInput, nowMs: number): ClockVie
     };
   }
   const e = elapsed(m, nowMs);
+  if (e < 0 && m.state !== 'aborted' && m.state !== 'done' && m.state !== 'saved') {
+    return {
+      phase: m.state === 'paused' ? 'paused' : 'countdown',
+      segment: segs[0] ?? null,
+      leftMs: segs[0] ? segs[0].endMs : 0,
+      elapsedMs: e,
+      totalMs,
+      warning: false,
+    };
+  }
   if (e >= totalMs || m.state === 'done' || m.state === 'saved' || m.state === 'aborted') {
     return {
       phase: 'over',
@@ -283,30 +295,84 @@ export function formatClock(ms: number): string {
 }
 
 /**
- * Sounds between two moments of match time (`from` exclusive, `to` inclusive, in ms), modelled on the field's audio
- * cues (Competition Manual Table 9-1): a charge at the start, a triple buzzer when auto ends, a 3-2-1 at the end of
- * the transition, bells when driver-controlled starts, a chime / whistle at warning times, a beep for each of the last
- * seconds of every period, and a long buzzer at the end. ("stop", the foghorn, is played when a match is cancelled.)
+ * The announcer before the start ("This match begins in 3, 2, 1, GO"): Start puts the match start this far ahead, so
+ * the charge plays on the clock's first second, half a second before the announcer clip ends. The words' times
+ * (ms relative to the start) also drive the big 3, 2, 1, GO on the TV. Measured from sounds/announce-countdown.mp3.
  */
-export type Cue = 'start' | 'tick' | 'chime' | 'whistle' | 'periodEnd' | 'periodStart' | 'end' | 'stop';
-export function cuesBetween(periods: Period[], from: number, to: number): Cue[] {
+export const ANNOUNCE = {
+  leadMs: 5680,
+  words: [
+    { text: '3', at: -3680 },
+    { text: '2', at: -2680 },
+    { text: '1', at: -1680 },
+    { text: 'GO!', at: -670 },
+  ],
+};
+/** "Drivers, pick up your controllers" waits for the end-of-auto buzzer (2 s); the "3-2-1" clip ends on the start. */
+export const PICK_UP_AFTER_MS = 2000;
+export const READY_321_MS = 3000;
+
+/**
+ * Sounds between two moments of match time (`from` exclusive, `to` inclusive, in ms), after the field's audio cues
+ * (Competition Manual Table 9-1): the announcer countdown, the charge at the start, a beep for each of the last seconds
+ * of every period, a triple buzzer when auto ends, "Drivers, pick up your controllers" and "3-2-1" in the transition,
+ * bells when driver-controlled starts, chimes and a whistle at warning times, and the end-of-match buzzer.
+ * Not on the timeline: "stop" (foghorn, a cancelled match), "results" (the saved score) and "unmute" (sound turned on).
+ */
+export type Cue =
+  | 'announce'
+  | 'start'
+  | 'tick'
+  | 'chime'
+  | 'whistle'
+  | 'periodEnd'
+  | 'pickUp'
+  | 'ready321'
+  | 'periodStart'
+  | 'end'
+  | 'stop'
+  | 'results'
+  | 'unmute';
+
+export interface TimedCue {
+  cue: Cue;
+  /** When it should start, in ms of match time. */
+  at: number;
+}
+
+export function timedCues(periods: Period[], from: number, to: number): TimedCue[] {
   if (to <= from) return [];
   const segs = segments(periods);
   const total = segs.length ? segs[segs.length - 1].endMs : 0;
   // One cue per moment; a later entry in RANK wins when two land together.
-  const RANK: Cue[] = ['tick', 'chime', 'whistle', 'start', 'periodEnd', 'periodStart', 'end'];
+  const RANK: Cue[] = [
+    'tick',
+    'chime',
+    'whistle',
+    'pickUp',
+    'ready321',
+    'announce',
+    'start',
+    'periodEnd',
+    'periodStart',
+    'end',
+  ];
   const at = new Map<number, Cue>();
   const put = (t: number, c: Cue) => {
     const was = at.get(t);
     if (!was || RANK.indexOf(c) > RANK.indexOf(was)) at.set(t, c);
   };
+  put(-ANNOUNCE.leadMs, 'announce');
   put(0, 'start');
   for (const s of segs) {
     const len = s.endMs - s.startMs;
-    // The last seconds of each period beep; the transition counts down 3-2-1 like "Drivers, pick up your controllers".
-    const ticks = s.isBreak ? 3 : countdownOf(s.period);
-    for (let k = 1; k <= ticks && k * 1000 < len; k++) put(s.endMs - k * 1000, 'tick');
-    if (s.isBreak) continue;
+    if (s.isBreak) {
+      // The transition: the announcer once the buzzer is done, then "3-2-1" ending on the next period's bells.
+      if (len >= PICK_UP_AFTER_MS + 2300) put(s.startMs + PICK_UP_AFTER_MS, 'pickUp');
+      if (len >= READY_321_MS) put(s.endMs - READY_321_MS, 'ready321');
+      continue;
+    }
+    for (let k = 1; k <= countdownOf(s.period) && k * 1000 < len; k++) put(s.endMs - k * 1000, 'tick');
     if (s.startMs > 0) put(s.startMs, 'periodStart');
     if (s.endMs < total) put(s.endMs, 'periodEnd');
     const warn = [...new Set((s.period.cues ?? []).filter((c) => c > 0 && c * 1000 < len))].sort(
@@ -315,11 +381,21 @@ export function cuesBetween(periods: Period[], from: number, to: number): Cue[] 
     warn.forEach((c, i) => put(s.endMs - c * 1000, i === warn.length - 1 ? 'whistle' : 'chime'));
   }
   if (total > 0) put(total, 'end');
-  // The start sounds when the clock first runs (from is below 0 before the first tick).
   return [...at.entries()]
-    .filter(([t]) => (t === 0 ? from < 0 && to >= 0 : t > from && t <= to))
+    .filter(([t]) => t > from && t <= to)
     .sort((a, b) => a[0] - b[0])
-    .map(([, c]) => c);
+    .map(([t, cue]) => ({ cue, at: t }));
+}
+
+export function cuesBetween(periods: Period[], from: number, to: number): Cue[] {
+  return timedCues(periods, from, to).map((c) => c.cue);
+}
+
+/** The big word on the TV during the announcer's countdown ("3", "2", "1", "GO!"), or null before the first one. */
+export function countdownWord(elapsedMs: number): string | null {
+  let word: string | null = null;
+  for (const w of ANNOUNCE.words) if (elapsedMs >= w.at) word = w.text;
+  return word;
 }
 
 /** Which periods to play for a run type ("auto" plays only autonomous periods, "teleop" only the others). */

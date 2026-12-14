@@ -266,6 +266,10 @@ to know what to keep when combining an update with these changes.
   with an After the match tab on the scorer; the TV display got period colors, a timeline, score chips, a counting
   state and a winner reveal. BIOBUZZ starter checked against manual TU13. No database change (both settings live in
   the rule set's JSON).
+- **Follow-up (recorded sounds):** the team's field sound recordings in `tabs/driver-practice/sounds/` (MP3, imported
+  by `ui/live.ts`, so they're only downloaded when someone turns sound on); an announcer countdown before the start
+  (`ANNOUNCE` in `scoring.ts`; migration `003_start_countdown.sql` adds `drv_match_control(match, action, lead_ms)`,
+  which starts the clock up to 15 s ahead); results and unmute sounds. Apply with `npm run setup` > Update.
 - **Why:** the team wanted FTC-style practice matches on the practice-room TV with a tablet for scoring, and rules any
   member can update each season without code.
 - **Permissions:** new `driver-practice.edit_rules` (default: everyone). Scoring uses the existing `driver-practice.log`.

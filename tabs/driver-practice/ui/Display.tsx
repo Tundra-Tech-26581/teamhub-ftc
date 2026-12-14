@@ -6,11 +6,13 @@ import { IconButton, QRCode, cn } from '@teamhub/ui';
 import { runtime, useRealtime, useSupabase, useTeamScope } from '@teamhub/sdk';
 import {
   clock,
-  cuesBetween,
+  ANNOUNCE,
+  countdownWord,
   formatClock,
   isEndScored,
   matchScores,
   segments,
+  timedCues,
   type Alliance,
   type AllianceScore,
   type ClockView,
@@ -37,7 +39,7 @@ import {
 export function useCueSounds(periods: Period[], m: DrvMatch | null, now: number, on: boolean) {
   const last = useRef<{ id: string; t: number; over: boolean; state: string } | null>(null);
   const view = m ? clock(periods, m, now) : null;
-  const t = !m || !view || view.phase === 'ready' ? -1 : view.elapsedMs;
+  const t = !m || !view || view.phase === 'ready' ? -Infinity : view.elapsedMs;
   const over = view?.phase === 'over' && m?.state !== 'aborted';
   const state = m?.state ?? '';
   useEffect(() => {
@@ -48,11 +50,16 @@ export function useCueSounds(periods: Period[], m: DrvMatch | null, now: number,
     if (!prev || prev.id !== m.id || !on) return;
     const wasLive = prev.state === 'running' || prev.state === 'paused';
     if (wasLive && (state === 'aborted' || state === 'ready')) return playCue('stop');
-    const cues = cuesBetween(periods, prev.t, t);
+    if (state === 'saved' && prev.state !== 'saved') return playCue('results');
+    if (t === -Infinity) return;
+    // Just started: the announcer (if Start used it) or the charge. This screen may hear about the start a moment late,
+    // so the recordings join in partway and stay in time with the clock.
+    const from = prev.t === -Infinity ? (t < 0 ? -ANNOUNCE.leadMs - 1 : -1) : prev.t;
+    const cues = timedCues(periods, from, t);
     // Ended early with the End button: still sound the buzzer.
-    if (over && !prev.over && !cues.includes('end')) cues.push('end');
+    if (over && !prev.over && !cues.some((c) => c.cue === 'end')) cues.push({ cue: 'end', at: t });
     // After a hiccup (a sleeping tab), play only the latest couple of cues rather than a burst.
-    for (const c of cues.slice(-2)) playCue(c);
+    for (const c of cues.slice(-2)) playCue(c.cue, Math.max(0, t - c.at));
   }, [m, t, over, on, periods, state]);
 }
 
@@ -61,7 +68,8 @@ function mood(view: ClockView | null, m: DrvMatch | null): { glow: string; glow2
   if (!view || !m) return { glow: '#4f46e5', glow2: '#0e7490', clock: 'text-white' };
   if (m.state === 'aborted') return { glow: '#52525b', glow2: '#27272a', clock: 'text-white/40' };
   if (view.phase === 'over') return { glow: '#ca8a04', glow2: '#7c3aed', clock: 'text-white' };
-  if (view.phase === 'ready') return { glow: '#4f46e5', glow2: '#0e7490', clock: 'text-white' };
+  if (view.phase === 'ready' || view.phase === 'countdown')
+    return { glow: '#4f46e5', glow2: '#0e7490', clock: 'text-white' };
   if (view.leftMs <= 5000 && !view.segment?.isBreak)
     return { glow: '#dc2626', glow2: '#9a3412', clock: 'text-red-400' };
   if (view.warning) return { glow: '#d97706', glow2: '#b45309', clock: 'text-amber-300' };
@@ -129,19 +137,23 @@ export function Display() {
   const final = view?.phase === 'over' && m?.state === 'saved';
   const counting = view?.phase === 'over' && m?.state !== 'saved' && m?.state !== 'aborted';
   const lastSeconds = view?.phase === 'running' && !seg?.isBreak && view.leftMs <= 5000;
+  // The announcer's "3, 2, 1, GO!" takes over the clock until the match starts.
+  const word = view?.phase === 'countdown' ? countdownWord(view.elapsedMs) : null;
   const label = !view
     ? ''
     : m?.state === 'aborted'
       ? 'Match stopped'
       : view.phase === 'ready'
         ? 'Get ready'
-        : final
-          ? 'Final score'
-          : view.phase === 'over'
-            ? 'Match over'
-            : seg?.isBreak
-              ? 'Drivers, pick up your controllers'
-              : seg?.period.name;
+        : view.phase === 'countdown' || (view.phase === 'paused' && view.elapsedMs < 0)
+          ? 'This match begins in'
+          : final
+            ? 'Final score'
+            : view.phase === 'over'
+              ? 'Match over'
+              : seg?.isBreak
+                ? 'Drivers, pick up your controllers'
+                : seg?.period.name;
   const liveUrl = `${location.origin}${import.meta.env.BASE_URL}driver-practice/live`;
   const colors = mood(view, m);
   const setName = m ? sets.data?.find((s) => s.id === m.ruleset_id)?.name : undefined;
@@ -192,7 +204,10 @@ export function Display() {
           className="text-white hover:bg-white/10"
           onClick={() => {
             if (sound) setSound(false);
-            else setSound(unlockAudio() || true);
+            else {
+              setSound(unlockAudio() || true);
+              setTimeout(() => playCue('unmute'), 400);
+            }
           }}
         >
           {sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
@@ -249,11 +264,12 @@ export function Display() {
             {view.phase === 'paused' && <span className="ml-5 text-white/40">Paused</span>}
           </p>
           <p
-            key={lastSeconds ? `t${Math.ceil(view.leftMs / 1000)}` : 'clock'}
+            key={word ? `w${word}` : lastSeconds ? `t${Math.ceil(view.leftMs / 1000)}` : 'clock'}
             className={cn(
               'tabular font-bold leading-[0.9] tracking-tight transition-colors duration-300',
               colors.clock,
-              lastSeconds && 'dp-pulse',
+              (lastSeconds || word) && 'dp-pulse',
+              word === 'GO!' && 'text-emerald-300',
               view.phase === 'paused' && 'dp-blink',
             )}
             style={{
@@ -269,7 +285,7 @@ export function Display() {
             }}
             aria-live="off"
           >
-            {formatClock(view.leftMs)}
+            {word ?? formatClock(view.leftMs)}
           </p>
           {counting && rules.elements.some(isEndScored) && (
             <p className="dp-in flex items-center gap-3 text-[min(2.2vw,3.2vh)] text-white/70">
@@ -332,7 +348,10 @@ export function Display() {
         <button
           type="button"
           className="absolute inset-x-0 bottom-5 mx-auto w-fit rounded-full bg-white/15 px-5 py-2 text-[15px] backdrop-blur"
-          onClick={() => setSound(unlockAudio() || true)}
+          onClick={() => {
+            setSound(unlockAudio() || true);
+            setTimeout(() => playCue('unmute'), 400);
+          }}
         >
           Tap here once to let this screen play sounds
         </button>

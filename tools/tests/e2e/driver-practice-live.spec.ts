@@ -198,3 +198,31 @@ test('scorer: during the transition, auto end items are ready to count', async (
   await expect(page.getByText('Autonomous is over: count these now')).toBeVisible();
   await shot(page, 'scorer-transition');
 });
+
+test('TV display: announcer countdown shows 3, 2, 1, GO', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const errors = watchErrors(page);
+  await setup(page, true, -2); // Start pressed with the announcer; the clock starts in 2 s
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('This match begins in')).toBeVisible();
+  await expect(page.getByText('2', { exact: true })).toBeVisible();
+  await shot(page, 'display-countdown');
+  expect(errors).toEqual([]);
+});
+
+test('TV display: turning sound on loads the recorded field sounds', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const errors = watchErrors(page);
+  await setup(page, false, 10);
+  const loaded = new Set<string>();
+  page.on('response', (r) => {
+    if (/\.mp3(\?|$)/.test(r.url()) && r.ok()) loaded.add(r.url().split('/').pop()!.replace(/-[\w-]{8}\.mp3$/, ''));
+  });
+  await page.goto('/driver-practice/display');
+  await page.getByRole('button', { name: 'Turn sounds on' }).click();
+  await expect.poll(() => loaded.size, { timeout: 10_000 }).toBe(12);
+  expect([...loaded].sort()).toEqual(
+    ['announce-countdown', 'auto-end', 'charge', 'chimes', 'foghorn', 'match-end', 'pick-up-controllers', 'results', 'teleop-321', 'teleop-start', 'unmute', 'whistle'],
+  );
+  expect(errors).toEqual([]);
+});

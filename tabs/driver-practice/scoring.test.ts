@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   biobuzzRules,
   isEndScored,
+  countdownWord,
+  timedCues,
   blankRules,
   clock,
   cuesBetween,
@@ -138,19 +140,40 @@ describe('clock', () => {
     expect(formatClock(-5)).toBe('0:00');
   });
 
-  it('cues follow the field: charge, countdown beeps, auto buzzer, 3-2-1, bells, chime, whistle, end buzzer', () => {
+  it('cues follow the field: announcer, charge, countdown beeps, auto buzzer, transition voice, bells, chime, whistle, end', () => {
+    // The announcer starts 5.68 s before the clock runs; the charge on the clock's start.
+    expect(timedCues(p, -6000, 0)).toEqual([
+      { cue: 'announce', at: -5680 },
+      { cue: 'start', at: 0 },
+    ]);
+    // Started without the announcer: from just below 0, so only the charge.
     expect(cuesBetween(p, -1, 0)).toEqual(['start']);
     // Last 5 seconds of auto beep, then the end-of-auto buzzer.
     expect(cuesBetween(p, 24_500, 30_000)).toEqual(['tick', 'tick', 'tick', 'tick', 'tick', 'periodEnd']);
-    // The transition counts down 3-2-1, then driver-controlled starts with bells.
-    expect(cuesBetween(p, 30_000, 38_000)).toEqual(['tick', 'tick', 'tick', 'periodStart']);
+    // The transition: "Drivers, pick up your controllers" after the buzzer, "3-2-1", then driver-controlled bells.
+    expect(timedCues(p, 30_000, 38_000)).toEqual([
+      { cue: 'pickUp', at: 32_000 },
+      { cue: 'ready321', at: 35_000 },
+      { cue: 'periodStart', at: 38_000 },
+    ]);
     // 1:00 left: chime (flowers unlock); 0:20 left: whistle.
     expect(cuesBetween(p, 90_000, 140_000)).toEqual(['chime', 'whistle']);
     expect(cuesBetween(p, 152_500, 158_000)).toEqual(['tick', 'tick', 'tick', 'tick', 'tick', 'end']);
     expect(cuesBetween(p, 5_000, 5_000)).toEqual([]);
-    // Countdown can be turned off per period.
+    // Countdown beeps can be turned off per period.
     expect(cuesBetween([{ ...p[0], countdown: 0, breakAfter: 0 }, p[1]], 24_500, 30_000)).toEqual([
       'periodStart',
+    ]);
+  });
+
+  it('announcer countdown: negative time, big words', () => {
+    const c = clock(p, { state: 'running', started_at: at(5.68), paused_at: null, paused_ms: 0 }, T0);
+    expect([c.phase, formatClock(c.leftMs), c.elapsedMs]).toEqual(['countdown', '0:30', -5680]);
+    expect([countdownWord(-5000), countdownWord(-3000), countdownWord(-1000), countdownWord(-100)]).toEqual([
+      null,
+      '3',
+      '1',
+      'GO!',
     ]);
   });
 

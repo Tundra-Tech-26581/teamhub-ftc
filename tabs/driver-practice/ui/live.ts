@@ -3,7 +3,20 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { friendlyError, teamById, useRealtime, useRows, useSupabase } from '@teamhub/sdk';
 import { toast } from '@teamhub/ui';
+import announceUrl from '../sounds/announce-countdown.mp3';
+import autoEndUrl from '../sounds/auto-end.mp3';
+import chargeUrl from '../sounds/charge.mp3';
+import chimesUrl from '../sounds/chimes.mp3';
+import foghornUrl from '../sounds/foghorn.mp3';
+import matchEndUrl from '../sounds/match-end.mp3';
+import pickUpUrl from '../sounds/pick-up-controllers.mp3';
+import resultsUrl from '../sounds/results.mp3';
+import ready321Url from '../sounds/teleop-321.mp3';
+import teleopStartUrl from '../sounds/teleop-start.mp3';
+import unmuteUrl from '../sounds/unmute.mp3';
+import whistleUrl from '../sounds/whistle.mp3';
 import {
+  ANNOUNCE,
   normalize,
   periodsFor,
   type Alliance,
@@ -136,8 +149,9 @@ export function useMatchActions(match: ReturnType<typeof useMatch>) {
     return row;
   };
   return {
-    control: (id: string, action: 'start' | 'pause' | 'resume' | 'finish' | 'reset' | 'abort') =>
-      run('drv_match_control', { p_match: id, p_action: action }),
+    /** `leadMs`: start the clock this much later (the announcer's countdown). Uses migration 003's version. */
+    control: (id: string, action: 'start' | 'pause' | 'resume' | 'finish' | 'reset' | 'abort', leadMs = 0) =>
+      run('drv_match_control', { p_match: id, p_action: action, p_lead_ms: leadMs }),
     score: (
       id: string,
       key: string,
@@ -214,12 +228,52 @@ export function useWakeLock(on = true) {
 }
 
 // ── Sounds ──────────────────────────────────────────────────────────────────
-// Made in the browser (no files to download). Browsers only allow sound after a tap on the page.
+// The team's recorded field sounds (sounds/, see sounds/README.md), with tones made in the browser as a fallback for
+// any that can't load. Browsers only allow sound after a tap on the page.
+
+/** The recording for each cue ("tick", the countdown beep, has none: it's always a tone). */
+const FILES: Partial<Record<Cue, string>> = {
+  announce: announceUrl,
+  start: chargeUrl,
+  periodEnd: autoEndUrl,
+  pickUp: pickUpUrl,
+  ready321: ready321Url,
+  periodStart: teleopStartUrl,
+  chime: chimesUrl,
+  whistle: whistleUrl,
+  end: matchEndUrl,
+  results: resultsUrl,
+  stop: foghornUrl,
+  unmute: unmuteUrl,
+};
+/** Loudness per cue, so the quieter recordings (the chimes) match the rest. */
+const GAIN: Partial<Record<Cue, number>> = { chime: 2.2, announce: 1.1, pickUp: 1.1, ready321: 1.1 };
+const buffers = new Map<Cue, AudioBuffer>();
+let loading: Promise<void> | null = null;
+
+/** Downloads and decodes the recordings once (about 0.5 MB), the first time sound is turned on. */
+function loadSounds() {
+  if (loading || !audio) return loading;
+  const ctx = audio;
+  loading = Promise.all(
+    Object.entries(FILES).map(async ([cue, url]) => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        buffers.set(cue as Cue, await ctx.decodeAudioData(await res.arrayBuffer()));
+      } catch {
+        /* this cue falls back to its tone */
+      }
+    }),
+  ).then(() => {});
+  return loading;
+}
 
 let audio: AudioContext | null = null;
 export function unlockAudio(): boolean {
   try {
     audio ??= new AudioContext();
+    void loadSounds();
     void audio.resume();
     return audio.state !== 'suspended';
   } catch {
@@ -279,9 +333,45 @@ function voice({ freq, at = 0, length, type = 'square', volume = 0.16, decay, vi
   o.stop(t + length + 0.05);
 }
 
-/** Sounds modelled on the field's audio cues (Competition Manual Table 9-1). */
-export function playCue(cue: Cue) {
-  if (!audioReady()) return;
+/**
+ * Plays a cue. `lateMs`: how long ago it should have started (the TV heard about the match late, or the page woke up),
+ * so a recording joins in at the right point and stays in time with the clock; a cue already over is skipped.
+ */
+export function playCue(cue: Cue, lateMs = 0) {
+  if (!audioReady() || !audio) return;
+  const late = Math.max(0, lateMs) / 1000;
+  const buf = buffers.get(cue);
+  if (buf) {
+    if (late >= buf.duration - 0.1) return;
+    const src = audio.createBufferSource();
+    const g = audio.createGain();
+    src.buffer = buf;
+    g.gain.value = GAIN[cue] ?? 1;
+    src.connect(g).connect(audio.destination);
+    src.start(audio.currentTime, late);
+    return;
+  }
+  // Tones only make sense on time; the announcer's tones are spread over its 5.7 s, so they can still join late.
+  if (cue === 'announce') {
+    for (const w of ANNOUNCE.words) {
+      const t = (w.at + ANNOUNCE.leadMs) / 1000 - late;
+      if (t >= 0)
+        voice({
+          freq: w.text === 'GO!' ? 1568 : 784,
+          at: t,
+          length: w.text === 'GO!' ? 0.5 : 0.2,
+          type: 'sine',
+          volume: 0.3,
+        });
+    }
+    return;
+  }
+  if (late > 0.4) return;
+  synth(cue);
+}
+
+/** The fallback tones, shaped like the field's cues (Competition Manual Table 9-1). */
+function synth(cue: Cue) {
   switch (cue) {
     case 'start': // "Cavalry charge"
       [392, 523, 659, 784].forEach((f, i) =>
@@ -318,6 +408,19 @@ export function playCue(cue: Cue) {
     case 'stop': // "Foghorn": match stopped
       voice({ freq: 87, length: 2.2, type: 'sawtooth', volume: 0.3, lowpass: 500 });
       voice({ freq: 110, length: 2.2, type: 'sawtooth', volume: 0.18, lowpass: 500 });
+      break;
+    case 'ready321':
+      for (let i = 0; i < 3; i++) voice({ freq: 784, at: i, length: 0.2, type: 'sine', volume: 0.3 });
+      break;
+    case 'results':
+      [523, 659, 784, 1046].forEach((f, i) =>
+        voice({ freq: f, at: i * 0.12, length: i === 3 ? 0.8 : 0.12, type: 'triangle', volume: 0.2 }),
+      );
+      break;
+    case 'unmute':
+      voice({ freq: 880, length: 0.15, type: 'sine', volume: 0.25 });
+      break;
+    case 'pickUp':
       break;
   }
 }
