@@ -1,0 +1,64 @@
+# Tundra Tech customization (CUSTOMIZATIONS.md): the checks AGENTS.md asks for before a push, run by GitHub on every
+# pull request and on main. Upstream's CI workflow (ci.yml) skips itself on team copies, so without this nothing tests
+# our changes before Cloudflare deploys them. Free on a public repository.
+name: Tundra checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tundra-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Every tab, like upstream's checks: typecheck, lint, unit and database permission tests, browser tests.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsx packages/generator/src/cli.ts generate --config tools/examples/demo.config.json
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint (code rules, tab boundaries, SQL)
+        run: npm run lint
+      - name: Unit and database permission tests
+        run: npm test
+      - name: Build (every tab)
+        run: npm run build -w @teamhub/dashboard
+      - run: npx playwright install --with-deps chromium
+      - name: Browser tests (every tab, plus our features)
+        run: >-
+          npm run e2e -- tools/tests/e2e/smoke.spec.ts &&
+          npm run e2e -- --project=desktop tools/tests/e2e/driver-practice-live.spec.ts tools/tests/e2e/home-quick-access.spec.ts
+          tools/tests/e2e/fullscreen.spec.ts tools/tests/e2e/menu-and-qr.spec.ts
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
+
+  # Our real site: the tabs we actually use, built the way Cloudflare builds it.
+  our-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build (team config)
+        run: npm run build
+      - name: Load size within budget
+        run: npx tsx tools/scripts/check-bundle.ts --enabled "$(jq -r '.modules | keys | join(",")' team/teamhub.config.json)"

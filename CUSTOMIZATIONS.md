@@ -419,3 +419,19 @@ to know what to keep when combining an update with these changes.
     `IssueDialog`'s `draftSubsystem` (from `?subsystem=`).
   - `dashboard/src/core/shell/Sidebar.tsx`: `PageQr` lazy import, `QrCode` icon, the menu item and dialog in `UserMenu`.
 - **Undo:** remove those lines and the new files. Printed labels then open the tab without the highlight.
+
+## Checks on every pull request (`.github/workflows/tundra-checks.yml`), added December 2026
+
+- **What:** GitHub runs the checks AGENTS.md asks for (typecheck, lint, unit and database permission tests, a build of
+  every tab, browser tests including ours, and a build of our real site with its load-size budget) on every pull
+  request and every push to `main`. Results show on the pull request; a red X means don't merge yet.
+- **Why:** upstream's `ci.yml` skips all its jobs when `team/teamhub.config.json` exists, so on our copy it always
+  showed a green check without testing anything, and Cloudflare deployed whatever was pushed.
+- **How changes land now:** work happens on a branch and comes in as a pull request; after the checks pass, review and
+  merge on GitHub, and Cloudflare deploys `main` as before.
+- **Preview sites:** Cloudflare builds each branch as a preview (`npx wrangler preview`), which needs the empty
+  `"previews": {}` block added to `wrangler.jsonc`. The preview link shows on the pull request's Cloudflare check. A
+  preview uses the real database, so be careful testing anything that changes data.
+- **New files:** `.github/workflows/tundra-checks.yml`. Changed: `wrangler.jsonc` (the `previews` block; the setup
+  wizard writes this file, so keep the block if it rewrites it).
+- **Undo:** delete the workflow and the `previews` block.
