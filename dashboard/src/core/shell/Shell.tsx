@@ -12,6 +12,8 @@ import { Home } from '../home/Home';
 import { markTourSeen, onOpenTour, tourSeen } from './tourState';
 // Tundra Tech customization (quick access): remembers recently used pages for the Recent card on Home.
 import { useTrackRecent } from '../home/quick';
+// Tundra Tech customization: "Always full screen on this device" (see fullscreen.ts).
+import { useAutoFullscreen } from './fullscreen';
 
 const People = lazy(() => import('../people/PeoplePage'));
 const Admin = lazy(() => import('../admin/AdminPage'));
@@ -25,6 +27,7 @@ export function Shell() {
   const nav = useNavigate();
   const loc = useLocation();
   useTrackRecent();
+  useAutoFullscreen();
   const lastG = useRef(0);
   const modules = runtime().modules;
   const { me } = useSession();

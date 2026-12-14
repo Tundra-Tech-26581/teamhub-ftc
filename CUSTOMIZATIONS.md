@@ -337,3 +337,18 @@ to know what to keep when combining an update with these changes.
   two new PNGs in `team/branding/` (made from `program.webp` the same way the wizard does). Choosing a logo again in the
   wizard remakes them.
 - **Undo:** restore those files; the PNGs can stay.
+
+## Full screen from the account menu (core shell), added December 2026
+
+- **What:** the account menu (your name at the bottom of the side menu) has **Full screen** / **Leave full screen** and
+  **Always full screen on this device**. With "always" on, TeamHub goes full screen on the first tap after it opens or
+  after coming back to it, hiding the browser's address bar. Remembered per browser (`localStorage`
+  `teamhub:fullscreen`). Hidden where TeamHub already runs as an installed app.
+- **Why:** the team's Fire HD 10 can't install TeamHub as an app: Silk only adds a bookmark, and Chrome there (stuck on
+  138, Android 9, no Google certification) only offers "Add to Home screen", which opens with the browser bar.
+- **New files:** `dashboard/src/core/shell/fullscreen.ts`, `tools/tests/e2e/fullscreen.spec.ts`.
+- **Edits to upstream files (keep these when updating):**
+  - `dashboard/src/core/shell/Sidebar.tsx`: imports from `./fullscreen`; `Maximize`/`Minimize` icons; two items in
+    `UserMenu` before Sign out.
+  - `dashboard/src/core/shell/Shell.tsx`: imports and calls `useAutoFullscreen()`.
+- **Undo:** remove those lines and the new files.
