@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   # Every tab, like upstream's checks: typecheck, lint, unit and database permission tests, browser tests.
-  checks:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
