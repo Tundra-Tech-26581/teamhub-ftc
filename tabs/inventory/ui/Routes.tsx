@@ -29,6 +29,9 @@ import { ScopeVisibility, canWith, friendlyError, isModuleEnabled, ModuleHeader,
 import { type Part, useParts, isLow } from './data';
 // Tundra Tech customization: QR labels for bins and parts.
 import { BinBanner, InventoryLabels, ScannedPart } from './Scan';
+// Tundra Tech customization: quick adding (common parts, suppliers, pasted links, Save and add another).
+import { PartSuggestions, VendorOptions } from './QuickAdd';
+import { partFromLink, pickCategory, type CatalogPart } from './catalog';
 export * from './data';
 
 const BATTERY = /batter/i;
@@ -216,12 +219,36 @@ export default function InventoryRoutes() {
       {scanned && parts.data && (
         <ScannedPart part={parts.data.find((p) => p.id === scanned) ?? null} onAdjust={adjust} onRequestMore={requestMore} onClose={() => clearParam('part')} />
       )}
-      {editing && <PartDialog part={editing === 'new' ? null : editing} categories={cats} perTeam={settings.perTeam} onClose={() => setEditing(null)} />}
+      {editing && (
+        <PartDialog
+          key={editing === 'new' ? 'new' : editing.id}
+          part={editing === 'new' ? null : editing}
+          parts={parts.data ?? []}
+          onOpen={setEditing}
+          categories={cats}
+          perTeam={settings.perTeam}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
 
-function PartDialog({ part, categories, perTeam, onClose }: { part: Part | null; categories: string[]; perTeam: boolean; onClose: () => void }) {
+function PartDialog({
+  part,
+  parts,
+  onOpen,
+  categories,
+  perTeam,
+  onClose,
+}: {
+  part: Part | null;
+  parts: Part[];
+  onOpen: (p: Part) => void;
+  categories: string[];
+  perTeam: boolean;
+  onClose: () => void;
+}) {
   const sb = useSupabase();
   const qc = useQueryClient();
   const confirm = useConfirm();
@@ -238,6 +265,29 @@ function PartDialog({ part, categories, perTeam, onClose }: { part: Part | null;
     notes: part?.notes ?? '',
     team_id: part ? part.team_id : perTeam ? scope : null,
   });
+  // Quick adding: hide the suggestions once one is picked, until the name changes again.
+  const [picked, setPicked] = useState<string | null>(null);
+  const nameEl = useRef<HTMLInputElement>(null);
+  const fill = (c: Partial<CatalogPart>, all: boolean) =>
+    setV((old) => {
+      const pick = (k: 'name' | 'sku' | 'vendor' | 'url', val?: string) => (val && (all || !old[k]) ? val : old[k]);
+      const cat = c.category ? pickCategory(c.category, categories) : '';
+      return { ...old, name: pick('name', c.name), sku: pick('sku', c.sku), vendor: pick('vendor', c.vendor), url: pick('url', c.url), category: cat && (all || !old.category) ? cat : old.category };
+    });
+  const save = async (again: boolean) => {
+    if (!v.name.trim()) return toast.error('Name the part');
+    if (v.url && !/^https?:\/\//.test(v.url)) return toast.error('Links must start with https://');
+    const row = { ...v, name: v.name.trim(), sku: v.sku || null, vendor: v.vendor || null, url: v.url || null, location: v.location || null, low_at: v.low_at === '' ? null : Number(v.low_at), category: v.category || null, notes: v.notes || null, updated_at: new Date().toISOString() };
+    const res = part ? await sb.from('inv_items').update(row).eq('id', part.id) : await sb.from('inv_items').insert(row);
+    if (res.error) return toast.error(friendlyError(res.error));
+    qc.invalidateQueries({ queryKey: ['inventory'] });
+    if (!again) return onClose();
+    // Next part from the same box: keep the supplier, category, bin and team.
+    toast.success(`Added ${row.name}`);
+    setPicked(null);
+    setV({ ...v, name: '', sku: '', url: '', qty: 0, low_at: '', notes: '' });
+    nameEl.current?.focus();
+  };
   return (
     <Dialog
       open
@@ -261,28 +311,52 @@ function PartDialog({ part, categories, perTeam, onClose }: { part: Part | null;
             </Button>
           )}
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant="primary"
-            onClick={async () => {
-              if (!v.name.trim()) return toast.error('Name the part');
-              if (v.url && !/^https?:\/\//.test(v.url)) return toast.error('Links must start with https://');
-              const row = { ...v, name: v.name.trim(), sku: v.sku || null, vendor: v.vendor || null, url: v.url || null, location: v.location || null, low_at: v.low_at === '' ? null : Number(v.low_at), category: v.category || null, notes: v.notes || null, updated_at: new Date().toISOString() };
-              const res = part ? await sb.from('inv_items').update(row).eq('id', part.id) : await sb.from('inv_items').insert(row);
-              if (res.error) return toast.error(friendlyError(res.error));
-              qc.invalidateQueries({ queryKey: ['inventory'] });
-              onClose();
-            }}
-          >
+          {!part && <Button onClick={() => void save(true)}>Save and add another</Button>}
+          <Button variant="primary" onClick={() => void save(false)}>
             Save
           </Button>
         </>
       }
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Name" required className="sm:col-span-2">{(id) => <Input id={id} autoFocus maxLength={160} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
+        <Field label="Name" required className="sm:col-span-2" hint={part ? undefined : 'Type to pick from common parts, or paste a product link below'}>
+          {(id) => (
+            <>
+              <Input id={id} ref={nameEl} autoFocus maxLength={160} value={v.name} autoComplete="off" onChange={(e) => setV({ ...v, name: e.target.value })} />
+              {!part && picked !== v.name && (
+                <PartSuggestions
+                  query={v.name}
+                  parts={parts}
+                  onOpen={onOpen}
+                  onPick={(c) => {
+                    fill(c, true);
+                    setPicked(c.name);
+                  }}
+                />
+              )}
+            </>
+          )}
+        </Field>
         <Field label="SKU / part number" optional>{(id) => <Input id={id} value={v.sku} onChange={(e) => setV({ ...v, sku: e.target.value })} />}</Field>
-        <Field label="Vendor" optional>{(id) => <Input id={id} value={v.vendor} onChange={(e) => setV({ ...v, vendor: e.target.value })} placeholder="goBILDA, REV…" />}</Field>
-        <Field label="Product link" optional className="sm:col-span-2">{(id) => <Input id={id} type="url" value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} />}</Field>
+        <Field label="Vendor" optional>{(id) => <>
+                <Input id={id} list="inv-vendors" autoComplete="off" value={v.vendor} onChange={(e) => setV({ ...v, vendor: e.target.value })} placeholder="goBILDA, REV…" />
+                <VendorOptions id="inv-vendors" parts={parts} />
+              </>}</Field>
+        <Field label="Product link" optional className="sm:col-span-2">{(id) => <Input
+                id={id}
+                type="url"
+                value={v.url}
+                onChange={(e) => {
+                  const url = e.target.value;
+                  setV({ ...v, url });
+                  // A pasted link (not typing) fills in whatever it can that's still empty.
+                  const found = !part && url.length - v.url.length > 8 ? partFromLink(url) : null;
+                  if (found) {
+                    fill({ ...found, url: undefined }, false);
+                    if (found.name && !v.name) setPicked(found.name);
+                  }
+                }}
+              />}</Field>
         <Field label="Bin / location" optional>{(id) => <Input id={id} value={v.location} onChange={(e) => setV({ ...v, location: e.target.value })} placeholder="Drawer B3" />}</Field>
         <Field label="Category" optional>
           {(id) => (
