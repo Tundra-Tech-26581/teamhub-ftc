@@ -324,3 +324,16 @@ to know what to keep when combining an update with these changes.
   - `dashboard/src/core/home/CustomizeDialog.tsx`: Save keeps `favorites` and `quick`; Reset only resets the layout.
 - **Undo:** restore those six files from upstream and delete the new files. Saved favorites stay in `home_prefs`
   (harmless).
+
+## App icons big enough to install (`dashboard/pwa.ts`, setup wizard), added December 2026
+
+- **What:** the web app manifest lists 192 px and 512 px icons made from the logo (`team/branding/app-icon-192.png`,
+  `app-icon-512.png`), plus the 180 px Apple one. Without them it only had the 180 px icon, and Chrome won't offer
+  "Install app" without one of at least 192 px (seen on the team's Fire HD 10 with Chrome 138). Sites with only the
+  180 px icon also list TeamHub's scalable icon so they stay installable.
+- **Files:** `dashboard/pwa.ts` (icons in `manifest()`), `packages/generator/src/codegen.ts` (`appIcon192`,
+  `appIcon512` in html.json), `setup-wizard/src/components.tsx` (`processLogo` renders them),
+  `setup-wizard/src/steps/basics.tsx` (saves them with the other logo files), `tools/tests/scripts/pwa.test.ts`, and the
+  two new PNGs in `team/branding/` (made from `program.webp` the same way the wizard does). Choosing a logo again in the
+  wizard remakes them.
+- **Undo:** restore those files; the PNGs can stay.

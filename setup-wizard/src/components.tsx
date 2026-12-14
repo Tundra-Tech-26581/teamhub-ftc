@@ -313,6 +313,9 @@ export interface ProcessedLogo {
   ext: 'webp' | 'svg';
   favicon: string; // png 64
   apple: string; // png 180
+  /** Tundra Tech customization: app icons Chrome needs to install TeamHub (at least 192 px, and 512 px). */
+  app192: string; // png 192
+  app512: string; // png 512
   social: string; // jpeg 1200×630, the picture in link previews (Discord, iMessage, Slack, social media…)
   suggestedColor: string | null;
   preview: string;
@@ -400,6 +403,8 @@ export async function processLogo(file: File): Promise<ProcessedLogo> {
     ext: isSvg ? 'svg' : 'webp',
     favicon: render(img, 64, 'image/png', '#FFFFFF', true, solid),
     apple: render(img, 180, 'image/png', '#FFFFFF'),
+    app192: render(img, 192, 'image/png', '#FFFFFF'),
+    app512: render(img, 512, 'image/png', '#FFFFFF'),
     social: renderSocial(img),
     suggestedColor,
     preview: dataUrl,

@@ -70,6 +70,8 @@ export function Program({ onNext, onBack }: StepProps) {
                 const res = await api<{ path: string }>('/branding', { name: `program.${p.ext}`, dataUrl: p.main });
                 await api('/branding', { name: 'favicon.png', dataUrl: p.favicon });
                 await api('/branding', { name: 'apple-touch-icon.png', dataUrl: p.apple });
+                await api('/branding', { name: 'app-icon-192.png', dataUrl: p.app192 });
+                await api('/branding', { name: 'app-icon-512.png', dataUrl: p.app512 });
                 await api('/branding', { name: 'social.jpg', dataUrl: p.social });
                 update((x) => {
                   x.program.logo = `${res.path}?v=${Date.now().toString(36)}`;
@@ -244,6 +246,8 @@ export function Teams({ onNext, onBack }: StepProps) {
                     if (!c.program.logo && i === 0) {
                       await api('/branding', { name: 'favicon.png', dataUrl: p.favicon });
                       await api('/branding', { name: 'apple-touch-icon.png', dataUrl: p.apple });
+                      await api('/branding', { name: 'app-icon-192.png', dataUrl: p.app192 });
+                      await api('/branding', { name: 'app-icon-512.png', dataUrl: p.app512 });
                       await api('/branding', { name: 'social.jpg', dataUrl: p.social });
                     }
                     update((x) => {

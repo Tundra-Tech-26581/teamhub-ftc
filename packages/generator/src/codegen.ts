@@ -162,6 +162,9 @@ export function generateDashboardFiles(r: Resolved, outDir = 'dashboard/src/gene
       siteUrl: c.hosting.url,
       favicon: versioned('favicon.png'),
       appleTouchIcon: versioned('apple-touch-icon.png'),
+      // Tundra Tech customization: the app icons Chrome needs to install TeamHub (dashboard/pwa.ts).
+      appIcon192: versioned('app-icon-192.png'),
+      appIcon512: versioned('app-icon-512.png'),
       socialImage: socialWide ?? socialSquare ?? 'teamhub-preview.png',
       socialImageWide: !socialSquare,
       logo: firstLogo,

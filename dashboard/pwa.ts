@@ -16,6 +16,9 @@ interface Meta {
   title: string;
   base: string;
   appleTouchIcon: string | null;
+  /** App icons made by the setup wizard from the logo; Chrome only offers "Install app" with a 192 px+ icon. */
+  appIcon192?: string | null;
+  appIcon512?: string | null;
   themeColor: string;
 }
 
@@ -25,10 +28,13 @@ const DEFAULT_ICON = (color: string) =>
 export function manifest(meta: Meta) {
   const base = meta.base.endsWith('/') ? meta.base : `${meta.base}/`;
   const icons: { src: string; sizes: string; type: string; purpose?: string }[] = [];
-  // The team's logo when it has one (the wizard makes a 180 px app icon); otherwise TeamHub's own icon.
-  if (meta.appleTouchIcon)
-    icons.push({ src: `${base}${meta.appleTouchIcon}`, sizes: '180x180', type: 'image/png' });
-  else icons.push({ src: `${base}app-icon.svg`, sizes: 'any', type: 'image/svg+xml' });
+  // The team's logo when it has one: the wizard makes 192 and 512 px app icons (Chrome needs at least 192 px to offer
+  // "Install app"; 512 is for the splash screen) and the 180 px Apple one. Otherwise TeamHub's own icon.
+  if (meta.appIcon192) icons.push({ src: `${base}${meta.appIcon192}`, sizes: '192x192', type: 'image/png' });
+  if (meta.appIcon512) icons.push({ src: `${base}${meta.appIcon512}`, sizes: '512x512', type: 'image/png' });
+  if (meta.appleTouchIcon) icons.push({ src: `${base}${meta.appleTouchIcon}`, sizes: '180x180', type: 'image/png' });
+  // No big icons (no logo, or set up before the wizard made them): TeamHub's scalable icon keeps it installable.
+  if (!meta.appIcon192 || !meta.appIcon512) icons.push({ src: `${base}app-icon.svg`, sizes: 'any', type: 'image/svg+xml' });
   const name = meta.title || 'TeamHub';
   return {
     id: base,
