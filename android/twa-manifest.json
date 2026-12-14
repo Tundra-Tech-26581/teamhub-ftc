@@ -5,6 +5,7 @@
   "launcherName": "Upstream",
   "display": "standalone",
   "themeColor": "#051AD4",
+  "themeColorDark": "#051AD4",
   "navigationColor": "#000000",
   "navigationColorDark": "#000000",
   "navigationDividerColor": "#000000",
@@ -18,8 +19,8 @@
     "path": "./teamhub-android.keystore",
     "alias": "teamhub"
   },
+  "appVersionName": "1.0.0",
   "appVersionCode": 1,
-  "appVersion": "1.0.0",
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://hub.tundratech-ftc.org/manifest.webmanifest",
@@ -34,10 +35,15 @@
   "fullScopeUrl": "https://hub.tundratech-ftc.org/",
   "minSdkVersion": 24,
   "orientation": "default",
-  "fingerprints": [],
+  "fingerprints": [
+    {
+      "value": "44:C0:1E:2C:F6:B4:F4:54:72:40:B4:E2:27:6E:E7:66:65:3B:C6:1F:15:2B:E1:1A:26:58:FE:C5:1A:FC:C8:9A"
+    }
+  ],
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
   "protocolHandlers": [],
   "fileHandlers": [],
-  "themeColorDark": "#051AD4"
+  "displayOverride": [],
+  "appVersion": "1.0.0"
 }

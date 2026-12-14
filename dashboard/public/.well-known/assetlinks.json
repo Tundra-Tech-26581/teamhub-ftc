@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "org.tundratechftc.teamhub",
+        "sha256_cert_fingerprints": ["44:C0:1E:2C:F6:B4:F4:54:72:40:B4:E2:27:6E:E7:66:65:3B:C6:1F:15:2B:E1:1A:26:58:FE:C5:1A:FC:C8:9A"]
+      }
+    }]
