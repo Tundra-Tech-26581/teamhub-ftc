@@ -364,6 +364,19 @@ to know what to keep when combining an update with these changes.
   the site). No upstream TeamHub files are changed.
 - **Undo:** delete `android/` and `dashboard/public/.well-known/assetlinks.json`; uninstall the app from devices.
 
+## Following CONTRIBUTING.md (all of the above), checked December 2026
+
+- **League rank on Home:** the Season standings card no longer calls Scouting's `sct_league_rank` from core. The
+  Scouting tab draws that tile through the `core.home.league-rank` slot (`tabs/scouting/widgets/LeagueRankTile.tsx`,
+  one line in `tabs/scouting/client.tsx`); without Scouting the tile says it needs it. The state rank now finds the
+  region from FTCScout's team location only (US teams).
+- **Load size:** saving favorites and menu choices (`dashboard/src/core/home/quickSave.ts`) and the recently used list
+  (`recent.ts`) load on first use. Our side-menu additions still add about 2.6 KB to what every page loads, so the
+  core budget in `tools/scripts/check-bundle.ts` is 184 KB (was 181), with the reason written there. Every tab alone,
+  all tabs and random mixes pass (`npm run ci:matrix`).
+- **Who can see it:** the scoring rules editor says who sees and changes the rules.
+- **Changelog:** our features are listed under Unreleased in `docs/CHANGELOG.md`.
+
 ## Side menu per person (core), added December 2026
 
 - **What:** **Customize menu** at the bottom of the side menu: each person turns tabs on or off in their own menu and
@@ -385,18 +398,24 @@ to know what to keep when combining an update with these changes.
 ## Team board on the practice TV (`tabs/driver-practice/`), added December 2026
 
 - **What:** between matches, Driver Practice's TV display (`/driver-practice/display`) shows a team board instead of
-  the plain waiting screen: a big clock and date, days to the next competition (from the Calendar), the last match's
-  score, a QR code to start scoring, and a column of cards that scrolls slowly when it doesn't fit. Cards: this week's
-  practice (runs, best, average), tasks in progress or due within a week, open repairs, pinned announcements, plus any
-  tab's Home card (Up next, Next event, Next match, Batteries to charge, Low stock, …). Cards with nothing to show stay
-  hidden, and cards of turned-off tabs never show. A practice match still takes over the screen by itself.
+  the plain waiting screen: a big clock and date, days to the next competition, the last match's score, a QR code to
+  start scoring, and a column of Home cards that scrolls slowly when it doesn't fit. Cards with nothing to show stay
+  hidden. A practice match still takes over the screen by itself.
 - **Settings (gear on the TV, saved on that screen):** "Show the team board between matches" (on by default) and
   "Choose board cards…" (pick and order them).
-- **New files:** `tabs/driver-practice/ui/Board.tsx`, `tabs/driver-practice/ui/BoardCards.tsx`; tests added to
+- **How it follows CONTRIBUTING.md (no tab reads another tab's tables):** the cards are the tabs' own Home cards, and
+  four were added for it (off on Home until someone adds them): `driver-practice:week` (This week's practice),
+  `tasks:in-progress`, `repairs:open` and `announcements:pinned`. The countdown comes from the
+  `calendar+driver-practice` integration through the `driver-practice.board.countdown` slot. TVs that saved the
+  board's first card names (`board:repairs`…) keep working.
+- **New files:** `tabs/driver-practice/ui/Board.tsx`, `tabs/driver-practice/ui/BoardCards.tsx`,
+  `tabs/driver-practice/widgets/ThisWeek.tsx`, `tabs/tasks/widgets/InProgress.tsx`, `tabs/repairs/widgets/OpenRepairs.tsx`,
+  `tabs/announcements/widgets/Pinned.tsx`, `tabs/integrations/calendar+driver-practice/`; tests in
   `tools/tests/e2e/driver-practice-live.spec.ts`.
-- **Changed (ours):** `tabs/driver-practice/ui/Display.tsx` (prefs `board`, `cards`; menu items; the board in place of
-  the waiting screen).
-- **Undo:** delete the two files and their lines in `Display.tsx`, or just turn the board off on the TV.
+- **Edits to upstream files (keep these when updating):** the `widgets` lists in `module.ts` and `client.tsx` of
+  `tasks`, `repairs` and `announcements` (one added card each).
+- **Changed (ours):** `tabs/driver-practice/ui/Display.tsx`, `tabs/driver-practice/module.ts` and `client.tsx` (the card).
+- **Undo:** delete the new files and those lines, or just turn the board off on the TV.
 
 ## QR labels and signs (core, `tabs/inventory/`, `tabs/repairs/`), added December 2026
 

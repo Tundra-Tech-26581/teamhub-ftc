@@ -5,6 +5,7 @@ import { defineClient } from '@teamhub/sdk';
 export default defineClient('teamhub-module:driver-practice', {
   icon: Gamepad2,
   Routes: lazy(() => import('./ui/Routes')),
+  widgets: [{ id: 'week', title: "This week's practice", component: lazy(() => import('./widgets/ThisWeek')) }],
   quickActions: [{ id: 'log', label: 'Log a practice run', icon: Gamepad2, perm: 'driver-practice.log', href: '/driver-practice?new=1', keywords: 'drive score driver' }],
   entities: {
     run: {

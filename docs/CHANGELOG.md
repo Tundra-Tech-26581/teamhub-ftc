@@ -13,6 +13,30 @@ How to update your dashboard: [docs/updating.md](updating.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Driver Practice: live practice scoring.** Score a practice match from a phone, tablet or laptop with +/- buttons
+  while a TV shows the clock and the live score, for one alliance or two. The season's points and match timing are set
+  in a rules editor anyone allowed can change, with every version kept. Field sounds (start, end of auto, countdown,
+  end buzzer), items counted after the match, and an option to hold the TV's score at the buzzer until it's saved.
+- **Driver Practice: team board on the TV between matches.** A big clock, days to the next competition, the last
+  match's score and a column of Home cards that scrolls slowly; a match takes over by itself. The TV's gear menu turns
+  it off or picks the cards.
+- **New Home cards** (off until someone adds them): Open repairs, Team tasks in progress, Pinned announcements and
+  This week's practice.
+- **Quick access:** a star next to each tab in the side menu adds it to Favorites (top of the menu and a Home card),
+  a Recently used card, and a Season standings card (league, state and world rank, record, OPR).
+- **Customize menu:** each person can hide tabs from their own side menu (they stay in Search and under Hidden) and
+  pick favorites, which also works on touch screens.
+- **QR labels and signs:** bin and part labels in Parts Inventory (a part's label opens big Take and Return
+  buttons), "Something broke?" labels in the Repair & Issue Log that open a report for that subsystem, and a printable
+  QR sign for any page from the account menu.
+- **Parts Inventory: quick adding.** Pick from common goBILDA and REV parts or paste a product link to fill in the
+  details, a drop-down of FTC suppliers, and Save and add another.
+- **Full screen** from the account menu, and "Always full screen on this device" for tablets that can't install
+  TeamHub as an app.
+- The setup wizard makes 192 and 512 px app icons from the logo, so Chrome offers to install the dashboard.
+
 ## [1.1.7] - 2026-10-30
 ### Changed
 

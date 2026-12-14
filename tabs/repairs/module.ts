@@ -24,7 +24,8 @@ export default defineModule({
   entities: ['issue'],
   buckets: [{ id: 'repairs', public: false, maxFileMB: 0.4, mime: ['image/webp', 'image/jpeg', 'image/png'], uploadPerm: 'repairs.report', deleteAnyPerm: 'repairs.manage' }],
   toolLinkSlots: [],
-  widgets: [],
+  // Tundra Tech customization: open repairs card (also used on the practice TV's team board); off by default.
+  widgets: [{ id: 'open', title: 'Open repairs', defaultFor: [] }],
   commentEntities: ['issue'],
   refVisibility: { issue: 'exists (select 1 from rep_issues i where i.id::text = {id} and teamhub_in_team(i.team_id))' },
   exportTables: ['rep_issues'],

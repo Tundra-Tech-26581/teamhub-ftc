@@ -33,6 +33,7 @@ import {
   Spinner,
   toast,
   cn,
+  VisibilityNote,
 } from '@teamhub/ui';
 import { friendlyError, ModuleHeader, useCan, usePeople, useSeason, useSupabase } from '@teamhub/sdk';
 import {
@@ -127,6 +128,10 @@ export function RulesList() {
           season's) and change the points to match the game manual. Every change is kept, so a mistake is easy
           to undo.
         </p>
+        <VisibilityNote>
+          Everyone in the program can see the scoring rules and their history. People allowed to "Edit live
+          scoring rules" (members, captains and mentors unless your admin changed it) can change them.
+        </VisibilityNote>
         {sets.isLoading ? (
           <Spinner />
         ) : !list.length ? (

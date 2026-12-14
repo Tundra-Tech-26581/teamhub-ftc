@@ -66,6 +66,7 @@ Small units that switch on automatically when both tabs are enabled:
 |---|---|
 | `announcements+chat` | New announcements are posted into chosen chat channels (for example #announcements), so people can talk about them there. |
 | `attendance+calendar` | Attendance is taken for events on the calendar: every practice, meeting or event gets a "Take attendance" button, and the Attendance tab picks from the calendar instead of creating separate practices. |
+| `calendar+driver-practice` | The practice TV’s team board counts down to the next competition on the calendar. |
 | `competition-day+calendar` | A competition on the calendar opens Competition Day for that team and event in one tap. |
 | `competition-day+checklists` | Competition Day shows your robot/pit checklists with today’s progress. |
 | `competition-day+scouting` | “Scout this match” on Competition Day opens Scouting on the right event and match; when FTCScout has nothing for the event, Competition Day shows our matches from the paper schedule typed into Scouting. |

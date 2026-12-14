@@ -15,7 +15,10 @@ export default defineClient('teamhub-module:announcements', {
   icon: Megaphone,
   Routes: lazy(() => import('./ui/Routes')),
   useBadge: useUnreadCount,
-  widgets: [{ id: 'unread', title: 'Unread announcements', priority: 'today', component: lazy(() => import('./widgets/Unread')) }],
+  widgets: [
+    { id: 'unread', title: 'Unread announcements', priority: 'today', component: lazy(() => import('./widgets/Unread')) },
+    { id: 'pinned', title: 'Pinned announcements', component: lazy(() => import('./widgets/Pinned')) },
+  ],
   quickActions: [{ id: 'new', label: 'Post an announcement', icon: Megaphone, perm: 'announcements.post', href: '/announcements?new=1', keywords: 'message news' }],
   notifications: { 'announcements.must_read': { text: 'posted an announcement everyone must read' } },
   entities: {
