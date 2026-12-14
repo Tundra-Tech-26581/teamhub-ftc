@@ -37,6 +37,7 @@ import {
 import { friendlyError, ModuleHeader, useCan, usePeople, useSeason, useSupabase } from '@teamhub/sdk';
 import {
   biobuzzRules,
+  countdownOf,
   blankRules,
   matchScores,
   newId,
@@ -439,21 +440,24 @@ function PeriodsCard({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
               />
               <label className="flex items-center gap-2 text-[13px]">
                 Warning sound with
+                <CuesInput period={p} onChange={(cues) => set(i, { cues })} />
+                seconds left
+              </label>
+              <label className="flex items-center gap-2 text-[13px]">
+                Countdown beeps for the last
                 <Input
-                  className="w-28"
-                  aria-label={`Warning times for ${p.name}`}
-                  placeholder="e.g. 60, 20"
-                  value={(p.cues ?? []).join(', ')}
+                  className="w-16"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={10}
+                  aria-label={`Countdown beeps for ${p.name}`}
+                  value={countdownOf(p)}
                   onChange={(e) =>
-                    set(i, {
-                      cues: e.target.value
-                        .split(/[,\s]+/)
-                        .map(Number)
-                        .filter((n) => n > 0 && n < 600),
-                    })
+                    set(i, { countdown: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })
                   }
                 />
-                seconds left
+                seconds
               </label>
             </div>
           </div>
@@ -623,6 +627,23 @@ function ElementsCard({ rules, onChange }: { rules: Rules; onChange: (r: Rules) 
               </Field>
             )}
             {el.kind === 'choice' && <ChoiceEditor el={el} rules={rules} onChange={(e) => set(i, e)} />}
+            {el.kind !== 'penalty' && (
+              <Field
+                label="When it's counted"
+                hint="Things the referees judge once everything has stopped moving (pieces left in a goal, parking) are easier to count after the period than live."
+              >
+                {() => (
+                  <Segmented
+                    value={el.when === 'end' ? 'end' : 'live'}
+                    onChange={(when) => set(i, { when: when === 'end' ? 'end' : undefined })}
+                    options={[
+                      { value: 'live', label: 'Live, as it happens' },
+                      { value: 'end', label: 'After the period ends' },
+                    ]}
+                  />
+                )}
+              </Field>
+            )}
             <Field label="Hint for scorers" optional>
               {(id) => (
                 <Input
@@ -874,5 +895,35 @@ function HistoryDialog({
         </ul>
       )}
     </Dialog>
+  );
+}
+
+/** Warning times typed as "60, 20": kept as typed while editing, saved as numbers when the box loses focus. */
+function CuesInput({ period, onChange }: { period: Period; onChange: (cues: number[]) => void }) {
+  const saved = (period.cues ?? []).join(', ');
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const commit = () => {
+    const cues = [
+      ...new Set(
+        text
+          .split(/[,\s]+/)
+          .map(Number)
+          .filter((n) => n > 0 && n < 600),
+      ),
+    ].sort((a, b) => b - a);
+    onChange(cues);
+    setText(cues.join(', '));
+  };
+  return (
+    <Input
+      className="w-28"
+      aria-label={`Warning times for ${period.name}`}
+      placeholder="e.g. 60, 20"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+    />
   );
 }

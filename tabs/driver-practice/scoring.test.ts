@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   biobuzzRules,
+  isEndScored,
   blankRules,
   clock,
   cuesBetween,
@@ -137,13 +138,20 @@ describe('clock', () => {
     expect(formatClock(-5)).toBe('0:00');
   });
 
-  it('cues: start, end of auto, teleop start, warnings, end', () => {
+  it('cues follow the field: charge, countdown beeps, auto buzzer, 3-2-1, bells, chime, whistle, end buzzer', () => {
     expect(cuesBetween(p, -1, 0)).toEqual(['start']);
-    expect(cuesBetween(p, 29_900, 30_100)).toEqual(['period']);
-    expect(cuesBetween(p, 37_900, 38_000)).toEqual(['period']);
-    expect(cuesBetween(p, 90_000, 140_000)).toEqual(['warning', 'warning']);
-    expect(cuesBetween(p, 157_000, 158_000)).toEqual(['end']);
+    // Last 5 seconds of auto beep, then the end-of-auto buzzer.
+    expect(cuesBetween(p, 24_500, 30_000)).toEqual(['tick', 'tick', 'tick', 'tick', 'tick', 'periodEnd']);
+    // The transition counts down 3-2-1, then driver-controlled starts with bells.
+    expect(cuesBetween(p, 30_000, 38_000)).toEqual(['tick', 'tick', 'tick', 'periodStart']);
+    // 1:00 left: chime (flowers unlock); 0:20 left: whistle.
+    expect(cuesBetween(p, 90_000, 140_000)).toEqual(['chime', 'whistle']);
+    expect(cuesBetween(p, 152_500, 158_000)).toEqual(['tick', 'tick', 'tick', 'tick', 'tick', 'end']);
     expect(cuesBetween(p, 5_000, 5_000)).toEqual([]);
+    // Countdown can be turned off per period.
+    expect(cuesBetween([{ ...p[0], countdown: 0, breakAfter: 0 }, p[1]], 24_500, 30_000)).toEqual([
+      'periodStart',
+    ]);
   });
 
   it('run types pick periods', () => {
@@ -151,6 +159,30 @@ describe('clock', () => {
     expect(periodsFor(r, 'auto').map((x) => x.id)).toEqual(['auto']);
     expect(periodsFor(r, 'teleop').map((x) => x.id)).toEqual(['teleop']);
     expect(periodsFor(r, 'full')).toHaveLength(2);
+  });
+});
+
+describe('BIOBUZZ follows the manual', () => {
+  it('counts pieces at rest and parking after the period; tips live', () => {
+    const r = biobuzzRules();
+    expect(r.elements.filter(isEndScored).map((e) => e.id)).toEqual([
+      'leave',
+      'park',
+      'cell',
+      'flower',
+      'bottom',
+      'garden',
+    ]);
+    expect(
+      score(r, {
+        'tip@auto': 1,
+        'leave@auto': 1,
+        'park@auto': 1,
+        'park@teleop': 1,
+        'cell@teleop': 3,
+        'garden@teleop': 2,
+      }).total,
+    ).toBe(20 + 3 + 5 + 5 + 6 + 2);
   });
 });
 

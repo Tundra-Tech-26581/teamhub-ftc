@@ -228,35 +228,96 @@ export function unlockAudio(): boolean {
 }
 export const audioReady = () => !!audio && audio.state === 'running';
 
-function tone(freq: number, start: number, length: number, type: OscillatorType = 'square', volume = 0.18) {
+interface Voice {
+  freq: number;
+  at?: number;
+  length: number;
+  type?: OscillatorType;
+  volume?: number;
+  /** Fade out over the whole note (bells, chimes) instead of holding it (buzzers). */
+  decay?: boolean;
+  /** Wobble in Hz (whistle). */
+  vibrato?: number;
+  /** Low-pass filter cutoff in Hz (foghorn, buzzer). */
+  lowpass?: number;
+}
+
+function voice({ freq, at = 0, length, type = 'square', volume = 0.16, decay, vibrato, lowpass }: Voice) {
   if (!audio) return;
   const o = audio.createOscillator();
   const g = audio.createGain();
   o.type = type;
   o.frequency.value = freq;
-  const t = audio.currentTime + start;
+  const t = audio.currentTime + at;
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(volume, t + 0.01);
-  g.gain.setValueAtTime(volume, t + length - 0.03);
-  g.gain.linearRampToValueAtTime(0, t + length);
-  o.connect(g).connect(audio.destination);
+  g.gain.linearRampToValueAtTime(volume, t + 0.012);
+  if (decay) g.gain.exponentialRampToValueAtTime(0.0008, t + length);
+  else {
+    g.gain.setValueAtTime(volume, t + Math.max(0.02, length - 0.04));
+    g.gain.linearRampToValueAtTime(0, t + length);
+  }
+  let out: AudioNode = g;
+  if (lowpass) {
+    const f = audio.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = lowpass;
+    g.connect(f);
+    out = f;
+  }
+  if (vibrato) {
+    const lfo = audio.createOscillator();
+    const depth = audio.createGain();
+    lfo.frequency.value = 5.5;
+    depth.gain.value = vibrato;
+    lfo.connect(depth).connect(o.frequency);
+    lfo.start(t);
+    lfo.stop(t + length + 0.05);
+  }
+  o.connect(g);
+  out.connect(audio.destination);
   o.start(t);
-  o.stop(t + length + 0.02);
+  o.stop(t + length + 0.05);
 }
 
+/** Sounds modelled on the field's audio cues (Competition Manual Table 9-1). */
 export function playCue(cue: Cue) {
   if (!audioReady()) return;
-  if (cue === 'start') {
-    tone(523, 0, 0.18);
-    tone(659, 0.2, 0.18);
-    tone(784, 0.4, 0.5);
-  } else if (cue === 'period') {
-    tone(440, 0, 0.6, 'sawtooth', 0.14);
-  } else if (cue === 'warning') {
-    tone(880, 0, 0.12);
-    tone(880, 0.2, 0.12);
-    tone(880, 0.4, 0.12);
-  } else {
-    tone(196, 0, 1.2, 'sawtooth', 0.2);
+  switch (cue) {
+    case 'start': // "Cavalry charge"
+      [392, 523, 659, 784].forEach((f, i) =>
+        voice({ freq: f, at: i * 0.15, length: 0.13, type: 'triangle', volume: 0.22 }),
+      );
+      voice({ freq: 659, at: 0.66, length: 0.16, type: 'triangle', volume: 0.22 });
+      voice({ freq: 784, at: 0.84, length: 0.7, type: 'triangle', volume: 0.24 });
+      break;
+    case 'tick': // countdown beep, one per second
+      voice({ freq: 1046, length: 0.11, type: 'sine', volume: 0.28 });
+      break;
+    case 'chime':
+      voice({ freq: 1319, length: 1.4, type: 'sine', volume: 0.25, decay: true });
+      voice({ freq: 988, at: 0.22, length: 1.6, type: 'sine', volume: 0.25, decay: true });
+      break;
+    case 'whistle': // "Train whistle"
+      for (const f of [587, 740, 880])
+        voice({ freq: f, length: 1.3, type: 'sawtooth', volume: 0.06, vibrato: 6, lowpass: 2400 });
+      break;
+    case 'periodEnd': // "Buzzer x 3"
+      for (let i = 0; i < 3; i++)
+        voice({ freq: 155, at: i * 0.38, length: 0.28, type: 'sawtooth', volume: 0.22, lowpass: 1400 });
+      break;
+    case 'periodStart': // "3 Bells"
+      for (let i = 0; i < 3; i++) {
+        voice({ freq: 1568, at: i * 0.32, length: 0.9, type: 'sine', volume: 0.22, decay: true });
+        voice({ freq: 3136, at: i * 0.32, length: 0.5, type: 'sine', volume: 0.06, decay: true });
+      }
+      break;
+    case 'end': // "3-second buzzer"
+      voice({ freq: 130, length: 3, type: 'sawtooth', volume: 0.22, lowpass: 1500 });
+      voice({ freq: 134, length: 3, type: 'square', volume: 0.08, lowpass: 1500 });
+      break;
+    case 'stop': // "Foghorn": match stopped
+      voice({ freq: 87, length: 2.2, type: 'sawtooth', volume: 0.3, lowpass: 500 });
+      voice({ freq: 110, length: 2.2, type: 'sawtooth', volume: 0.18, lowpass: 500 });
+      break;
   }
 }

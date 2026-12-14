@@ -54,13 +54,15 @@ import {
   clock,
   countsFor,
   formatClock,
+  isEndScored,
   matchScores,
+  segments,
   problems,
   tap,
   type Alliance,
   type Element,
 } from '../scoring';
-import { ScorePad } from './ScorePad';
+import { FINAL_TAB, ScorePad } from './ScorePad';
 import {
   MATCH_COLS,
   allianceLabel,
@@ -162,8 +164,12 @@ export function ScorerSetup() {
   };
   return (
     <div>
-      <ModuleHeader moduleId="driver-practice" title="Score a practice match"
-        subtitle="Clock on the TV, +/- buttons here." actions={<BackToRuns />} />
+      <ModuleHeader
+        moduleId="driver-practice"
+        title="Score a practice match"
+        subtitle="Clock on the TV, +/- buttons here."
+        actions={<BackToRuns />}
+      />
       <div className="mx-auto max-w-3xl space-y-4 px-4 py-5 sm:px-6">
         {(open.data ?? []).length > 0 && (
           <Card>
@@ -413,6 +419,13 @@ export function ScorerMatch() {
     }
   };
   const seg = view.segment;
+  // Periods whose end has passed: their end-of-period items (parking, pieces at rest) can be counted now.
+  const settled = over
+    ? rules.periods.map((p) => p.id)
+    : segments(rules.periods)
+        .filter((x) => !x.isBreak && x.endMs <= view.elapsedMs)
+        .map((x) => x.period.id);
+  const hasEnd = rules.elements.some(isEndScored);
   const nextMatch = async () => {
     const { data, error } = await sb
       .from('drv_matches')
@@ -553,6 +566,12 @@ export function ScorerMatch() {
             settings.
           </Banner>
         )}
+        {over && !closed && hasEnd && (
+          <Banner tone="info" title="Final count">
+            Once robots and pieces stop moving, count the items on the After the match tab, then Save run. The
+            TV shows the final score when you save.
+          </Banner>
+        )}
         {m.state === 'aborted' && (
           <Banner tone="warning" title="This match was cancelled">
             Start a new one to keep practicing.
@@ -578,7 +597,16 @@ export function ScorerMatch() {
           rules={rules}
           counts={countsFor(m.counts, scorerSide)}
           onTap={onTap}
-          period={seg && !seg.isBreak && view.phase !== 'ready' ? seg.period.id : null}
+          period={
+            over
+              ? hasEnd && !closed
+                ? FINAL_TAB
+                : null
+              : seg && view.phase !== 'ready'
+                ? seg.period.id
+                : null
+          }
+          settled={settled}
           disabled={closed}
           tone={scorerSide}
         />

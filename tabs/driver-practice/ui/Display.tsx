@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Maximize, Minimize, Volume2, VolumeX, X } from 'lucide-react';
+import { Maximize, Minimize, Trophy, Volume2, VolumeX, X } from 'lucide-react';
 import { IconButton, QRCode, cn } from '@teamhub/ui';
 import { runtime, useRealtime, useSupabase, useTeamScope } from '@teamhub/sdk';
 import {
   clock,
   cuesBetween,
   formatClock,
+  isEndScored,
   matchScores,
+  segments,
   type Alliance,
   type AllianceScore,
+  type ClockView,
   type Period,
   type Rules,
 } from '../scoring';
@@ -27,23 +30,44 @@ import {
   type DrvMatch,
 } from './live';
 
-/** Plays the field sounds as the clock passes them (start, end of auto, teleop start, warnings, end). */
+/**
+ * Plays the field sounds as the clock passes them (start, countdown beeps, end of auto, transition 3-2-1, driver-
+ * controlled start, chime and whistle, end buzzer), and the foghorn when a running match is stopped.
+ */
 export function useCueSounds(periods: Period[], m: DrvMatch | null, now: number, on: boolean) {
-  const last = useRef<{ id: string; t: number; over: boolean } | null>(null);
+  const last = useRef<{ id: string; t: number; over: boolean; state: string } | null>(null);
   const view = m ? clock(periods, m, now) : null;
   const t = !m || !view || view.phase === 'ready' ? -1 : view.elapsedMs;
   const over = view?.phase === 'over' && m?.state !== 'aborted';
+  const state = m?.state ?? '';
   useEffect(() => {
     if (!m) return;
     const prev = last.current;
-    last.current = { id: m.id, t, over: !!over };
+    last.current = { id: m.id, t, over: !!over, state };
     // A different match, or the page just opened: start listening from here, don't replay old cues.
     if (!prev || prev.id !== m.id || !on) return;
+    const wasLive = prev.state === 'running' || prev.state === 'paused';
+    if (wasLive && (state === 'aborted' || state === 'ready')) return playCue('stop');
     const cues = cuesBetween(periods, prev.t, t);
     // Ended early with the End button: still sound the buzzer.
     if (over && !prev.over && !cues.includes('end')) cues.push('end');
+    // After a hiccup (a sleeping tab), play only the latest couple of cues rather than a burst.
     for (const c of cues.slice(-2)) playCue(c);
-  }, [m, t, over, on, periods]);
+  }, [m, t, over, on, periods, state]);
+}
+
+/** Colors of each moment of the match, for the background glow and the clock. */
+function mood(view: ClockView | null, m: DrvMatch | null): { glow: string; glow2: string; clock: string } {
+  if (!view || !m) return { glow: '#4f46e5', glow2: '#0e7490', clock: 'text-white' };
+  if (m.state === 'aborted') return { glow: '#52525b', glow2: '#27272a', clock: 'text-white/40' };
+  if (view.phase === 'over') return { glow: '#ca8a04', glow2: '#7c3aed', clock: 'text-white' };
+  if (view.phase === 'ready') return { glow: '#4f46e5', glow2: '#0e7490', clock: 'text-white' };
+  if (view.leftMs <= 5000 && !view.segment?.isBreak)
+    return { glow: '#dc2626', glow2: '#9a3412', clock: 'text-red-400' };
+  if (view.warning) return { glow: '#d97706', glow2: '#b45309', clock: 'text-amber-300' };
+  if (view.segment?.isBreak) return { glow: '#475569', glow2: '#334155', clock: 'text-white/70' };
+  if (view.segment?.period.auto) return { glow: '#7c3aed', glow2: '#2563eb', clock: 'text-white' };
+  return { glow: '#059669', glow2: '#0891b2', clock: 'text-white' };
 }
 
 /**
@@ -63,12 +87,7 @@ export function Display() {
     meta: { persist: false },
     refetchInterval: 60_000,
     queryFn: async () => {
-      let q = sb
-        .from('drv_matches')
-        .select(MATCH_COLS)
-        .neq('state', 'aborted')
-        .order('created_at', { ascending: false })
-        .limit(1);
+      let q = sb.from('drv_matches').select(MATCH_COLS).order('created_at', { ascending: false }).limit(1);
       if (scope) q = q.eq('team_id', scope);
       const { data, error } = await q;
       if (error) throw error;
@@ -107,29 +126,66 @@ export function Display() {
   const view = m && rules ? clock(rules.periods, m, now) : null;
   const scores = m && rules ? matchScores(rules, m.counts, m.two_alliances) : null;
   const seg = view?.segment;
+  const final = view?.phase === 'over' && m?.state === 'saved';
+  const counting = view?.phase === 'over' && m?.state !== 'saved' && m?.state !== 'aborted';
+  const lastSeconds = view?.phase === 'running' && !seg?.isBreak && view.leftMs <= 5000;
   const label = !view
     ? ''
-    : view.phase === 'ready'
-      ? 'Get ready'
-      : view.phase === 'over'
-        ? m?.state === 'saved'
+    : m?.state === 'aborted'
+      ? 'Match stopped'
+      : view.phase === 'ready'
+        ? 'Get ready'
+        : final
           ? 'Final score'
-          : 'Match over'
-        : seg?.isBreak
-          ? 'Transition'
-          : seg?.period.name;
+          : view.phase === 'over'
+            ? 'Match over'
+            : seg?.isBreak
+              ? 'Drivers, pick up your controllers'
+              : seg?.period.name;
   const liveUrl = `${location.origin}${import.meta.env.BASE_URL}driver-practice/live`;
+  const colors = mood(view, m);
+  const setName = m ? sets.data?.find((s) => s.id === m.ruleset_id)?.name : undefined;
+  const winner: Alliance | 'tie' | null =
+    final && m?.two_alliances && scores
+      ? scores.red.total === scores.blue.total
+        ? 'tie'
+        : scores.red.total > scores.blue.total
+          ? 'red'
+          : 'blue'
+      : null;
 
   return (
-    <div className={cn('fixed inset-0 z-50 flex flex-col bg-neutral-950 text-white', idle && 'cursor-none')}>
+    <div
+      className={cn(
+        'dp-root fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#07080d] text-white',
+        idle && 'cursor-none',
+      )}
+    >
+      <style>{CSS}</style>
+      {/* Slowly drifting colored glow behind everything; its colors follow the match (auto, transition, warning…). */}
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <div
+          className="dp-glow absolute -left-[20%] -top-[30%] size-[80vmax] rounded-full opacity-35 blur-[120px] transition-[background-color] duration-1000"
+          style={{ backgroundColor: colors.glow }}
+        />
+        <div
+          className="dp-glow2 absolute -bottom-[35%] -right-[20%] size-[75vmax] rounded-full opacity-30 blur-[120px] transition-[background-color] duration-1000"
+          style={{ backgroundColor: colors.glow2 }}
+        />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(0,0,0,0.65))]" />
+        <div className="dp-grid absolute inset-0 opacity-[0.06]" />
+      </div>
+
       <div
-        className={cn('flex items-center gap-2 px-5 py-3 transition-opacity', idle && full && 'opacity-0')}
+        className={cn(
+          'relative flex items-center gap-3 px-6 py-3 transition-opacity duration-500',
+          idle && full && 'opacity-0',
+        )}
       >
-        <p className="flex-1 truncate text-[16px] text-white/70">
-          {runtime().config.program.name} · Practice
-          {m && sets.data?.find((s) => s.id === m.ruleset_id)
-            ? ` · ${sets.data.find((s) => s.id === m.ruleset_id)!.name}`
-            : ''}
+        <p className="flex-1 truncate text-[15px] font-medium tracking-wide text-white/60">
+          {runtime().config.program.name}
+          <span className="mx-2 text-white/25">/</span>
+          Practice{setName ? ` · ${setName}` : ''}
         </p>
         <IconButton
           label={sound ? 'Turn sounds off' : 'Turn sounds on'}
@@ -164,63 +220,118 @@ export function Display() {
       </div>
 
       {!m || !view || !scores || !rules ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
-          <p className="text-[min(6vw,48px)] font-semibold">Waiting for a practice match</p>
-          <p className="max-w-xl text-[18px] text-white/70">
-            On a tablet or phone, open Driver Practice &gt; Score live. This screen follows each match by
-            itself.
-          </p>
-          <div className="rounded-lg bg-white p-3">
-            <QRCode value={liveUrl} size={180} label="Open live scoring" />
+        <div className="relative flex flex-1 flex-col items-center justify-center gap-7 p-6 text-center">
+          <div className="relative grid place-items-center">
+            <span className="dp-ring absolute size-56 rounded-full border border-white/20" />
+            <span className="dp-ring dp-ring-2 absolute size-56 rounded-full border border-white/20" />
+            <div className="relative rounded-2xl bg-white p-3 shadow-2xl shadow-indigo-500/30">
+              <QRCode value={liveUrl} size={170} label="Open live scoring" />
+            </div>
           </div>
+          <p className="text-[min(5.5vw,46px)] font-semibold tracking-tight">Waiting for a practice match</p>
+          <p className="max-w-xl text-[18px] text-white/60">
+            Scan to score on a phone or tablet, or open Driver Practice &gt; Score live. This screen follows
+            each match by itself.
+          </p>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-[3vh] px-6 pb-6">
+        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[2.2vh] px-[3vw] pb-[3vh]">
+          <Timeline periods={rules.periods} view={view} />
           <p
+            key={label}
             className={cn(
-              'text-[min(5vw,7vh)] font-semibold uppercase tracking-wide',
-              view.warning ? 'text-amber-400' : 'text-white/80',
+              'dp-in text-center font-semibold uppercase tracking-[0.18em] transition-colors',
+              seg?.isBreak && view.phase === 'running' ? 'text-[min(3.4vw,5vh)]' : 'text-[min(4.6vw,6.5vh)]',
+              view.warning || lastSeconds ? colors.clock : 'text-white/80',
             )}
           >
             {label}
-            {view.phase === 'paused' && <span className="ml-4 text-white/50">Paused</span>}
+            {view.phase === 'paused' && <span className="ml-5 text-white/40">Paused</span>}
           </p>
           <p
+            key={lastSeconds ? `t${Math.ceil(view.leftMs / 1000)}` : 'clock'}
             className={cn(
-              'tabular font-bold leading-none',
-              view.warning ? 'text-amber-400' : seg?.isBreak ? 'text-white/60' : 'text-white',
+              'tabular font-bold leading-[0.9] tracking-tight transition-colors duration-300',
+              colors.clock,
+              lastSeconds && 'dp-pulse',
+              view.phase === 'paused' && 'dp-blink',
             )}
-            style={{ fontSize: m.two_alliances ? 'min(22vw, 30vh)' : 'min(26vw, 34vh)' }}
+            style={{
+              // Once the match is over the result is the news: the clock steps back.
+              fontSize:
+                view.phase === 'over'
+                  ? 'min(9vw, 13vh)'
+                  : m.two_alliances
+                    ? 'min(20vw, 27vh)'
+                    : 'min(24vw, 31vh)',
+              opacity: view.phase === 'over' ? 0.55 : 1,
+              textShadow: `0 0 60px ${colors.glow}66`,
+            }}
             aria-live="off"
           >
             {formatClock(view.leftMs)}
           </p>
+          {counting && rules.elements.some(isEndScored) && (
+            <p className="dp-in flex items-center gap-3 text-[min(2.2vw,3.2vh)] text-white/70">
+              <span className="dp-dots" aria-hidden>
+                <i />
+                <i />
+                <i />
+              </span>
+              Counting the final score
+            </p>
+          )}
+          {winner && (
+            <p
+              className={cn(
+                'dp-pop flex items-center gap-3 rounded-full px-7 py-2 text-[min(3vw,4.4vh)] font-bold uppercase tracking-[0.15em]',
+                winner === 'tie' ? 'bg-white/15' : winner === 'red' ? 'bg-red-600' : 'bg-blue-600',
+              )}
+            >
+              <Trophy className="size-[1em]" />
+              {winner === 'tie' ? "It's a tie" : `${allianceLabel(m, winner)} wins`}
+            </p>
+          )}
           <div
             className={cn(
-              'grid w-full max-w-6xl gap-[2vw]',
-              m.two_alliances ? 'grid-cols-2' : 'max-w-3xl grid-cols-1',
+              'grid w-full items-stretch gap-[2vw]',
+              m.two_alliances ? 'max-w-7xl grid-cols-[1fr_auto_1fr]' : 'max-w-3xl grid-cols-1',
             )}
           >
-            {(['red', 'blue'] as Alliance[])
-              .filter((a) => a === 'red' || m.two_alliances)
-              .map((a) => (
-                <ScorePanel
-                  key={a}
-                  alliance={a}
-                  name={m.two_alliances ? allianceLabel(m, a) : allianceLabel(m, m.our_alliance)}
-                  s={scores[a]}
-                  rules={rules}
-                  two={m.two_alliances}
-                  solo={!m.two_alliances}
-                />
-              ))}
+            <ScorePanel
+              alliance="red"
+              name={m.two_alliances ? allianceLabel(m, 'red') : allianceLabel(m, m.our_alliance)}
+              s={scores.red}
+              rules={rules}
+              two={m.two_alliances}
+              solo={!m.two_alliances}
+              provisional={counting}
+              result={winner == null ? null : winner === 'tie' ? 'tie' : winner === 'red' ? 'win' : 'lose'}
+            />
+            {m.two_alliances && (
+              <div className="self-center text-[min(2.6vw,4vh)] font-black italic tracking-wider text-white/35">
+                VS
+              </div>
+            )}
+            {m.two_alliances && (
+              <ScorePanel
+                alliance="blue"
+                name={allianceLabel(m, 'blue')}
+                s={scores.blue}
+                rules={rules}
+                two
+                solo={false}
+                provisional={counting}
+                result={winner == null ? null : winner === 'tie' ? 'tie' : winner === 'blue' ? 'win' : 'lose'}
+              />
+            )}
           </div>
         </div>
       )}
       {sound && !audioReady() && (
         <button
           type="button"
-          className="absolute inset-x-0 bottom-4 mx-auto w-fit rounded-md bg-white/15 px-4 py-2 text-[15px]"
+          className="absolute inset-x-0 bottom-5 mx-auto w-fit rounded-full bg-white/15 px-5 py-2 text-[15px] backdrop-blur"
           onClick={() => setSound(unlockAudio() || true)}
         >
           Tap here once to let this screen play sounds
@@ -230,6 +341,71 @@ export function Display() {
   );
 }
 
+/** A bar across the top: each period's share of the match, filled as time passes, with the transition as a gap. */
+function Timeline({ periods, view }: { periods: Period[]; view: ClockView }) {
+  const segs = segments(periods);
+  const total = view.totalMs || 1;
+  const done = view.phase === 'ready' ? 0 : view.elapsedMs;
+  return (
+    <div className="w-full max-w-5xl">
+      <div className="flex h-[1.1vh] min-h-2 w-full gap-1">
+        {segs.map((s, i) => {
+          const fill = Math.max(0, Math.min(1, (done - s.startMs) / (s.endMs - s.startMs || 1)));
+          const isNow =
+            view.segment === s ||
+            (view.segment?.startMs === s.startMs && view.segment?.isBreak === s.isBreak);
+          return (
+            <div
+              key={i}
+              className={cn(
+                'relative overflow-hidden rounded-full',
+                s.isBreak ? 'bg-white/5' : 'bg-white/12',
+              )}
+              style={{ flexGrow: s.endMs - s.startMs }}
+            >
+              <div
+                className={cn(
+                  'absolute inset-y-0 left-0 rounded-full',
+                  s.isBreak
+                    ? 'bg-white/35'
+                    : s.period.auto
+                      ? 'bg-gradient-to-r from-violet-500 to-blue-400'
+                      : 'bg-gradient-to-r from-emerald-500 to-cyan-400',
+                )}
+                style={{ width: `${fill * 100}%` }}
+              />
+              {isNow && view.phase !== 'over' && fill > 0 && (
+                <div
+                  className="dp-spark absolute inset-y-0 w-3 -translate-x-1/2 rounded-full bg-white"
+                  style={{ left: `${fill * 100}%` }}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1.5 flex w-full gap-1 text-[min(1.3vw,1.9vh)] font-medium uppercase tracking-wider text-white/45">
+        {segs.map((s, i) => (
+          <span
+            key={i}
+            className="min-w-0 overflow-visible whitespace-nowrap"
+            style={{ flexGrow: s.endMs - s.startMs, flexBasis: 0 }}
+          >
+            {s.isBreak ? '' : `${s.period.name} ${formatClock(s.endMs - s.startMs)}`}
+          </span>
+        ))}
+      </div>
+      <span className="sr-only">{Math.round((done / total) * 100)}% of the match played</span>
+    </div>
+  );
+}
+
+interface Chip {
+  id: number;
+  text: string;
+  good: boolean;
+}
+
 function ScorePanel({
   alliance,
   name,
@@ -237,6 +413,8 @@ function ScorePanel({
   rules,
   two,
   solo,
+  provisional,
+  result,
 }: {
   alliance: Alliance;
   name: string;
@@ -244,13 +422,79 @@ function ScorePanel({
   rules: Rules;
   two: boolean;
   solo: boolean;
+  provisional: boolean;
+  result: 'win' | 'lose' | 'tie' | null;
 }) {
-  // Name, score, then the breakdown, each on its own row, so long team names and three-digit scores never collide.
+  // "+20 Hive tip" chips float up from the score as points come in.
+  const [chips, setChips] = useState<Chip[]>([]);
+  const prev = useRef<AllianceScore | null>(null);
+  const seq = useRef(0);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = s;
+    if (!was) return;
+    const add: Chip[] = [];
+    for (const el of rules.elements) {
+      const d = (s.byElement[el.id] ?? 0) - (was.byElement[el.id] ?? 0);
+      if (d && el.kind !== 'penalty')
+        add.push({ id: ++seq.current, text: `${d > 0 ? '+' : ''}${d} ${el.label}`, good: d > 0 });
+      if (d && el.kind === 'penalty' && (rules.penaltyMode === 'subtract' || !two))
+        add.push({ id: ++seq.current, text: `${el.label}`, good: false });
+    }
+    const f = s.fromFouls - was.fromFouls;
+    if (f > 0) add.push({ id: ++seq.current, text: `+${f} foul points`, good: true });
+    if (!add.length) return;
+    setChips((c) => [...c, ...add].slice(-4));
+    const ids = add.map((a) => a.id);
+    const t = setTimeout(() => setChips((c) => c.filter((x) => !ids.includes(x.id))), 2200);
+    return () => clearTimeout(t);
+  }, [s, rules, two]);
+
+  const tint = solo
+    ? 'from-white/[0.10] to-white/[0.04] border-white/15'
+    : alliance === 'red'
+      ? 'from-red-600/80 to-red-900/70 border-red-400/40'
+      : 'from-blue-600/80 to-blue-900/70 border-blue-400/40';
   return (
-    <div className={cn('min-w-0 rounded-xl px-[2vw] py-[1.6vh] text-center', solo ? 'bg-white/10' : alliance === 'red' ? 'bg-red-700' : 'bg-blue-700')}>
-      <p className="truncate text-[min(2.4vw,4vh)] font-semibold">{name}</p>
-      <p className="tabular text-[min(9vw,13vh)] font-bold leading-[1.05]">{s.total}</p>
-      <div className="flex flex-wrap justify-center gap-x-[2vw] gap-y-1 text-[min(1.8vw,2.8vh)] text-white/85">
+    <div
+      className={cn(
+        'relative min-w-0 rounded-3xl border bg-gradient-to-br px-[2vw] py-[1.8vh] text-center shadow-2xl backdrop-blur-md transition-[opacity,transform,box-shadow] duration-700',
+        tint,
+        result === 'win' && 'dp-win scale-[1.03]',
+        result === 'lose' && 'opacity-55',
+      )}
+      style={
+        result === 'win'
+          ? { boxShadow: `0 0 80px ${alliance === 'red' ? '#ef4444' : '#3b82f6'}aa` }
+          : undefined
+      }
+    >
+      <p className="truncate text-[min(2.3vw,3.8vh)] font-semibold tracking-wide">{name}</p>
+      <div className="relative">
+        <p
+          key={s.total}
+          className={cn(
+            'dp-bump tabular text-[min(8.5vw,12.5vh)] font-black leading-[1.05]',
+            provisional && 'opacity-60',
+          )}
+        >
+          {s.total}
+        </p>
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center">
+          {chips.map((c) => (
+            <span
+              key={c.id}
+              className={cn(
+                'dp-float whitespace-nowrap rounded-full px-3 py-0.5 text-[min(1.8vw,2.6vh)] font-bold shadow-lg',
+                c.good ? 'bg-white text-neutral-900' : 'bg-amber-400 text-neutral-900',
+              )}
+            >
+              {c.text}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="mt-[0.6vh] flex flex-wrap justify-center gap-x-[1.6vw] gap-y-1 text-[min(1.7vw,2.6vh)] text-white/80">
         {rules.periods.map((p) => (
           <span key={p.id} className="whitespace-nowrap">
             {p.name} <span className="tabular font-semibold text-white">{s.byPeriod[p.id] ?? 0}</span>
@@ -264,10 +508,45 @@ function ScorePanel({
         {s.penalties > 0 && (rules.penaltyMode === 'subtract' || !two) && (
           <span className="whitespace-nowrap text-amber-300">
             {rules.penaltyMode === 'subtract' ? 'Penalties' : 'Fouls given'}{' '}
-            <span className="tabular font-semibold">{rules.penaltyMode === 'subtract' ? `−${s.penalties}` : s.penalties}</span>
+            <span className="tabular font-semibold">
+              {rules.penaltyMode === 'subtract' ? `−${s.penalties}` : s.penalties}
+            </span>
           </span>
         )}
       </div>
     </div>
   );
 }
+
+// The display's own animations. Everything calms down for people who ask their device for less motion.
+const CSS = `
+.dp-glow { animation: dp-drift 18s ease-in-out infinite alternate; }
+.dp-glow2 { animation: dp-drift 24s ease-in-out infinite alternate-reverse; }
+@keyframes dp-drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(8vw, 6vh) scale(1.15); } }
+.dp-grid { background-image: linear-gradient(rgba(255,255,255,.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.6) 1px, transparent 1px); background-size: 64px 64px; mask-image: radial-gradient(ellipse at center, #000 20%, transparent 70%); }
+.dp-in { animation: dp-in .5s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes dp-in { from { opacity: 0; transform: translateY(12px); letter-spacing: .3em; } }
+.dp-pulse { animation: dp-pulse 1s ease-out both; }
+@keyframes dp-pulse { 0% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.dp-blink { animation: dp-blink 1.6s ease-in-out infinite; }
+@keyframes dp-blink { 50% { opacity: .45; } }
+.dp-bump { animation: dp-bump .45s cubic-bezier(.2,.8,.2,1.4) both; }
+@keyframes dp-bump { from { transform: scale(1.18); } }
+.dp-float { animation: dp-float 2.2s ease-out both; }
+@keyframes dp-float { 0% { opacity: 0; transform: translateY(10px) scale(.8); } 15% { opacity: 1; transform: translateY(-6px) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-48px); } }
+.dp-pop { animation: dp-pop .7s cubic-bezier(.2,.8,.2,1.3) both; }
+@keyframes dp-pop { from { opacity: 0; transform: scale(.6); } }
+.dp-win { animation: dp-win 2.4s ease-in-out infinite; }
+@keyframes dp-win { 50% { filter: brightness(1.15); } }
+.dp-spark { box-shadow: 0 0 14px 4px rgba(255,255,255,.7); }
+.dp-ring { animation: dp-ring 3s ease-out infinite; }
+.dp-ring-2 { animation-delay: 1.5s; }
+@keyframes dp-ring { from { transform: scale(.9); opacity: .8; } to { transform: scale(1.9); opacity: 0; } }
+.dp-dots { display: inline-flex; gap: .35em; }
+.dp-dots i { width: .45em; height: .45em; border-radius: 9999px; background: currentColor; animation: dp-dot 1.2s ease-in-out infinite; }
+.dp-dots i:nth-child(2) { animation-delay: .2s; } .dp-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes dp-dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-.25em); } }
+@media (prefers-reduced-motion: reduce) {
+  .dp-root *, .dp-root *::before, .dp-root *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
+`;

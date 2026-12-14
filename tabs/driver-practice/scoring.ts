@@ -15,9 +15,18 @@ export interface Period {
   auto?: boolean;
   /** A break after this period (FTC's 8-second transition). Scoring still works during it. */
   breakAfter?: number;
-  /** Seconds left in this period when the display plays a warning sound and turns the clock amber. */
+  /**
+   * Seconds left in this period when the display plays a warning sound and turns the clock amber. The last one plays a
+   * whistle (FTC's "final 20 seconds"), earlier ones a chime (BIOBUZZ's "flower ownership unlocked" at 1:00).
+   */
   cues?: number[];
+  /** Beep once a second for this many seconds before the period ends (default 5; 0 = off). */
+  countdown?: number;
 }
+
+/** How many countdown beeps a period plays (missing = the default of 5). */
+export const countdownOf = (p: Period) =>
+  typeof p.countdown === 'number' ? Math.max(0, Math.min(10, p.countdown)) : 5;
 
 export type ElementKind = 'counter' | 'toggle' | 'choice' | 'penalty';
 
@@ -42,7 +51,15 @@ export interface Element {
   max?: number | null;
   /** Short hint shown under the name on the scoring screen. */
   hint?: string;
+  /**
+   * When scorers count it. "live" (default): tap as it happens. "end": once the period is over and robots and pieces
+   * have come to rest (end of auto for auto points, after the buzzer for driver-controlled), like the referees do.
+   */
+  when?: 'live' | 'end';
 }
+
+/** Items counted after their period ends (robots and pieces at rest). */
+export const isEndScored = (el: Element) => el.when === 'end' && el.kind !== 'penalty';
 
 /** What happens to penalty points in a practice run (there's usually no other alliance). */
 export type PenaltyMode = 'opponent' | 'subtract';
@@ -266,16 +283,18 @@ export function formatClock(ms: number): string {
 }
 
 /**
- * Sounds the display should play between two moments (`from` exclusive, `to` inclusive), in ms of match time:
- * the start, each period start and end, and each warning cue.
+ * Sounds between two moments of match time (`from` exclusive, `to` inclusive, in ms), modelled on the field's audio
+ * cues (Competition Manual Table 9-1): a charge at the start, a triple buzzer when auto ends, a 3-2-1 at the end of
+ * the transition, bells when driver-controlled starts, a chime / whistle at warning times, a beep for each of the last
+ * seconds of every period, and a long buzzer at the end. ("stop", the foghorn, is played when a match is cancelled.)
  */
-export type Cue = 'start' | 'period' | 'warning' | 'end';
+export type Cue = 'start' | 'tick' | 'chime' | 'whistle' | 'periodEnd' | 'periodStart' | 'end' | 'stop';
 export function cuesBetween(periods: Period[], from: number, to: number): Cue[] {
   if (to <= from) return [];
   const segs = segments(periods);
   const total = segs.length ? segs[segs.length - 1].endMs : 0;
   // One cue per moment; a later entry in RANK wins when two land together.
-  const RANK: Cue[] = ['period', 'warning', 'start', 'end'];
+  const RANK: Cue[] = ['tick', 'chime', 'whistle', 'start', 'periodEnd', 'periodStart', 'end'];
   const at = new Map<number, Cue>();
   const put = (t: number, c: Cue) => {
     const was = at.get(t);
@@ -283,11 +302,17 @@ export function cuesBetween(periods: Period[], from: number, to: number): Cue[] 
   };
   put(0, 'start');
   for (const s of segs) {
+    const len = s.endMs - s.startMs;
+    // The last seconds of each period beep; the transition counts down 3-2-1 like "Drivers, pick up your controllers".
+    const ticks = s.isBreak ? 3 : countdownOf(s.period);
+    for (let k = 1; k <= ticks && k * 1000 < len; k++) put(s.endMs - k * 1000, 'tick');
     if (s.isBreak) continue;
-    if (s.startMs > 0) put(s.startMs, 'period');
-    if (s.endMs < total) put(s.endMs, 'period');
-    for (const c of s.period.cues ?? [])
-      if (c > 0 && c * 1000 < s.endMs - s.startMs) put(s.endMs - c * 1000, 'warning');
+    if (s.startMs > 0) put(s.startMs, 'periodStart');
+    if (s.endMs < total) put(s.endMs, 'periodEnd');
+    const warn = [...new Set((s.period.cues ?? []).filter((c) => c > 0 && c * 1000 < len))].sort(
+      (a, b) => b - a,
+    );
+    warn.forEach((c, i) => put(s.endMs - c * 1000, i === warn.length - 1 ? 'whistle' : 'chime'));
   }
   if (total > 0) put(total, 'end');
   // The start sounds when the clock first runs (from is below 0 before the first tick).
@@ -363,28 +388,74 @@ export function blankRules(): Rules {
 
 /**
  * BIOBUZZ (2026-2027) from the Competition Manual's match point table (Table 10-2) and fouls (Table 10-4).
- * One robot's view: alliance-wide items count what this robot did. Check it against the current manual and team updates.
+ * Checked against Competition Manual TU13 (sections 9.11, 10.4, 10.5). One robot's view: alliance-wide items count what
+ * this robot did. Check it again when new team updates come out.
  */
 export function biobuzzRules(): Rules {
+  // When things are counted follows section 10.5: tips are seen as they happen; LEAVE and AUTO PARK at the end of auto;
+  // pieces in cells, flowers and gardens, and TELEOP PARK, once everything has come to rest after the match.
   return {
     periods: [
-      { id: 'auto', name: 'Autonomous', seconds: 30, auto: true, breakAfter: 8 },
-      { id: 'teleop', name: 'Driver-controlled', seconds: 120, cues: [60, 20] },
+      { id: 'auto', name: 'Autonomous', seconds: 30, auto: true, breakAfter: 8, countdown: 5 },
+      { id: 'teleop', name: 'Driver-controlled', seconds: 120, cues: [60, 20], countdown: 5 },
     ],
     elements: [
-      { id: 'leave', label: 'Leave', kind: 'toggle', points: { auto: 3 } },
-      { id: 'tip', label: 'Hive tip', kind: 'counter', points: { auto: 20, teleop: 20 } },
-      { id: 'cell', label: 'Pollen/nectar in a cell', kind: 'counter', points: { teleop: 2 } },
+      {
+        id: 'tip',
+        label: 'Hive tip',
+        kind: 'counter',
+        points: { auto: 20, teleop: 20 },
+        hint: 'Tips done before driver-controlled starts count in auto',
+      },
+      {
+        id: 'leave',
+        label: 'Leave',
+        kind: 'toggle',
+        points: { auto: 3 },
+        when: 'end',
+        hint: 'Not touching the wall',
+      },
+      {
+        id: 'park',
+        label: 'Park',
+        kind: 'toggle',
+        points: { auto: 5, teleop: 5 },
+        when: 'end',
+        hint: 'At least partly in the loading zone',
+      },
+      {
+        id: 'cell',
+        label: 'Pollen/nectar in a cell',
+        kind: 'counter',
+        points: { teleop: 2 },
+        when: 'end',
+        hint: 'Left in an upward-facing cell',
+      },
       {
         id: 'flower',
         label: 'Pollen/nectar in an owned flower',
         kind: 'counter',
         points: { teleop: 2 },
-        hint: 'Flowers open with 1:00 left',
+        when: 'end',
+        hint: 'Flowers where our nectar is on top',
       },
-      { id: 'bottom', label: 'Flower bottom nectar bonus', kind: 'counter', points: { teleop: 5 } },
-      { id: 'garden', label: 'Garden pollen/nectar', kind: 'counter', points: { teleop: 1 } },
-      { id: 'park', label: 'Park', kind: 'toggle', points: { auto: 5, teleop: 5 } },
+      {
+        id: 'bottom',
+        label: 'Flower bottom nectar bonus',
+        kind: 'counter',
+        points: { teleop: 5 },
+        when: 'end',
+        hint: 'Flowers where our nectar is lowest',
+        max: null,
+      },
+      {
+        id: 'garden',
+        label: 'Pollen/nectar in our garden',
+        kind: 'counter',
+        points: { teleop: 1 },
+        when: 'end',
+        hint: 'At least partly in the zone',
+      },
       { id: 'minor', label: 'Minor foul', kind: 'penalty', value: 5 },
       { id: 'major', label: 'Major foul', kind: 'penalty', value: 20 },
     ],

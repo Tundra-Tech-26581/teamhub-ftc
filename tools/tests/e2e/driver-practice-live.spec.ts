@@ -10,7 +10,7 @@ import { ME, mockSupabase, watchErrors } from './mock';
 const RULES = '33333333-3333-4333-8333-333333333333';
 const MATCH = '44444444-4444-4444-8444-444444444444';
 
-async function setup(page: Page, two: boolean, startedSecondsAgo: number) {
+async function setup(page: Page, two: boolean, startedSecondsAgo: number, state = 'running') {
   const r = biobuzzRules();
   const now = Date.now();
   const { config } = await mockSupabase(page, {
@@ -40,7 +40,7 @@ async function setup(page: Page, two: boolean, startedSecondsAgo: number) {
           our_alliance: 'red',
           red_label: '26581 Tundra Tech',
           blue_label: two ? '32062 Circat Breakers' : null,
-          state: 'running',
+          state,
           started_at: new Date(now - startedSecondsAgo * 1000).toISOString(),
           paused_at: null,
           paused_ms: 0,
@@ -74,8 +74,11 @@ async function noOverflow(page: Page) {
   expect(wide, 'page is wider than the screen').toBeLessThanOrEqual(1);
 }
 
-const shot = (page: Page, name: string) =>
-  process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : Promise.resolve();
+const shot = async (page: Page, name: string) => {
+  if (!process.env.SHOTS) return;
+  await page.waitForTimeout(900); // let the entrance animations finish
+  await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+};
 
 for (const [name, size] of [
   ['phone', { width: 412, height: 915 }],
@@ -138,4 +141,60 @@ test('setup screen', async ({ page }) => {
   await expect(page.getByLabel('Other alliance')).toBeVisible();
   await noOverflow(page);
   await shot(page, 'setup');
+});
+
+test('TV display: last five seconds, counting, final score with winner', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const errors = watchErrors(page);
+  await setup(page, true, 155);
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('0:03')).toBeVisible();
+  await shot(page, 'display-last-seconds');
+  expect(errors).toEqual([]);
+});
+
+test('TV display: counting the final score', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page, true, 200);
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('Counting the final score')).toBeVisible();
+  await shot(page, 'display-counting');
+});
+
+test('TV display: final score and winner', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page, true, 200, 'saved');
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('32062 Circat Breakers wins')).toBeVisible();
+  await page.waitForTimeout(800);
+  await shot(page, 'display-final');
+});
+
+test('TV display: transition', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page, false, 33);
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('Drivers, pick up your controllers')).toBeVisible();
+  await shot(page, 'display-transition');
+});
+
+test('scorer: after the buzzer, the After the match tab opens', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1280 });
+  const errors = watchErrors(page);
+  await setup(page, false, 200);
+  await page.goto(`/driver-practice/live/${MATCH}`);
+  await expect(page.getByRole('radio', { name: 'After the match' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Add one to Pollen/nectar in our garden' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save run' })).toBeVisible();
+  await noOverflow(page);
+  await shot(page, 'scorer-final');
+  expect(errors).toEqual([]);
+});
+
+test('scorer: during the transition, auto end items are ready to count', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1280 });
+  await setup(page, false, 33);
+  await page.goto(`/driver-practice/live/${MATCH}`);
+  await expect(page.getByText('Autonomous is over: count these now')).toBeVisible();
+  await shot(page, 'scorer-transition');
 });

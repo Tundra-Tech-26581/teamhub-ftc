@@ -260,6 +260,12 @@ to know what to keep when combining an update with these changes.
   alliances**, two scorers at once), and a **scoring rules editor** (`/driver-practice/rules`) with periods, ways to score
   (count, done/not done, pick one, foul), a live preview and earlier versions. Starts from BIOBUZZ or blank. **Save run**
   writes a normal practice run with points per item.
+- **Follow-up (sounds, end-of-period scoring, display look):** field-style sounds modelled on the Competition Manual's
+  audio cues, with countdown beeps for the last seconds of each period (`Period.countdown`, default 5); ways to score
+  can be counted "after the period ends" (`Element.when = 'end'`), as the manual assesses pieces at rest and parking,
+  with an After the match tab on the scorer; the TV display got period colors, a timeline, score chips, a counting
+  state and a winner reveal. BIOBUZZ starter checked against manual TU13. No database change (both settings live in
+  the rule set's JSON).
 - **Why:** the team wanted FTC-style practice matches on the practice-room TV with a tablet for scoring, and rules any
   member can update each season without code.
 - **Permissions:** new `driver-practice.edit_rules` (default: everyone). Scoring uses the existing `driver-practice.log`.

@@ -1,17 +1,32 @@
 import { useEffect, useState } from 'react';
-import { Check, Minus, Plus } from 'lucide-react';
+import { Check, Hourglass, Minus, Plus } from 'lucide-react';
 import { Segmented, cn } from '@teamhub/ui';
-import { elementPeriods, scoreKey, score, type Counts, type Element, type Rules } from '../scoring';
+import {
+  elementPeriods,
+  isEndScored,
+  scoreKey,
+  score,
+  type Counts,
+  type Element,
+  type Rules,
+} from '../scoring';
+
+/** The tab that lists everything counted once the match is over. */
+export const FINAL_TAB = '__final';
 
 /**
  * The +/- buttons for one alliance (used by the live scorer and by the rule editor's preview). Big targets so it works
  * with a thumb on a phone, on a tablet held at the field, or with a mouse.
+ *
+ * Items marked "count at the end" (pieces at rest, parking) sit in their own section of each period, highlighted once
+ * that period is over, and together on an "After the match" tab.
  */
 export function ScorePad({
   rules,
   counts,
   onTap,
   period,
+  settled = [],
   disabled,
   tone = 'red',
 }: {
@@ -20,47 +35,103 @@ export function ScorePad({
   counts: Counts;
   /** delta for counters/fouls; value for toggles (0/1) and choices (option id, or null to clear). */
   onTap: (el: Element, key: string, change: { delta: number } | { value: number | string | null }) => void;
-  /** The period the match is in; the tabs follow it unless the scorer picks another. */
+  /** The period the match is in (or FINAL_TAB once it's over); the tabs follow it unless the scorer picks another. */
   period?: string | null;
+  /** Periods that are over: their end-of-period items are ready to count. */
+  settled?: string[];
   disabled?: boolean;
   tone?: 'red' | 'blue';
 }) {
   const playable = rules.periods;
+  const hasEnd = rules.elements.some((e) => isEndScored(e) && elementPeriods(rules, e).length);
   const [tab, setTab] = useState<string>(period ?? playable[0]?.id ?? '');
   useEffect(() => {
     if (period) setTab(period);
   }, [period]);
-  const current = playable.find((p) => p.id === tab) ?? playable[0];
-  const items = rules.elements.filter(
-    (e) => e.kind !== 'penalty' && current && elementPeriods(rules, e).some((p) => p.id === current.id),
-  );
-  const fouls = rules.elements.filter((e) => e.kind === 'penalty');
   const b = score(rules, counts);
-  if (!current) return <p className="text-[13px] text-muted">These rules have no match periods yet.</p>;
+  const fouls = rules.elements.filter((e) => e.kind === 'penalty');
+  if (!playable.length)
+    return <p className="text-[13px] text-muted">These rules have no match periods yet.</p>;
+  const final = tab === FINAL_TAB && hasEnd;
+  const current = playable.find((p) => p.id === tab) ?? playable[0];
+  const grid = 'grid grid-cols-1 gap-2.5 @lg:grid-cols-2 @4xl:grid-cols-3';
+  const list = (els: Element[], pid: string | null) => (
+    <div className={grid}>
+      {els.map((el) => (
+        <Item
+          key={`${el.id}@${pid}`}
+          el={el}
+          period={pid}
+          counts={counts}
+          onTap={onTap}
+          disabled={disabled}
+          tone={tone}
+        />
+      ))}
+    </div>
+  );
+  const inPeriod = (pid: string) =>
+    rules.elements.filter((e) => e.kind !== 'penalty' && elementPeriods(rules, e).some((p) => p.id === pid));
+  const live = inPeriod(current.id).filter((e) => !isEndScored(e));
+  const atEnd = inPeriod(current.id).filter(isEndScored);
+  const ready = settled.includes(current.id);
   return (
     // Columns follow the space the pad has (a phone, a tablet, or the editor's preview), not the window.
     <div className="@container space-y-3">
-      {playable.length > 1 && (
+      {(playable.length > 1 || hasEnd) && (
         <Segmented
-          value={current.id}
+          value={final ? FINAL_TAB : current.id}
           onChange={setTab}
-          options={playable.map((p) => ({ value: p.id, label: `${p.name} · ${b.byPeriod[p.id] ?? 0}` }))}
+          options={[
+            ...playable.map((p) => ({ value: p.id, label: `${p.name} · ${b.byPeriod[p.id] ?? 0}` })),
+            ...(hasEnd ? [{ value: FINAL_TAB, label: 'After the match' }] : []),
+          ]}
         />
       )}
-      {!items.length && <p className="text-[13px] text-muted">Nothing scores in {current.name}.</p>}
-      <div className="grid grid-cols-1 gap-2.5 @lg:grid-cols-2 @4xl:grid-cols-3">
-        {items.map((el) => (
-          <Item
-            key={el.id}
-            el={el}
-            period={current.id}
-            counts={counts}
-            onTap={onTap}
-            disabled={disabled}
-            tone={tone}
-          />
-        ))}
-      </div>
+      {final ? (
+        <>
+          <p className="rounded-md bg-accent-soft px-3 py-2 text-[13.5px] text-accent">
+            Wait until every robot and piece has stopped moving, then count these like the referees do.
+          </p>
+          {playable.map((p) => {
+            const els = inPeriod(p.id).filter(isEndScored);
+            return els.length ? (
+              <div key={p.id}>
+                <h4 className="mb-1.5 text-[12.5px] font-semibold uppercase tracking-wide text-muted">
+                  {p.name}
+                </h4>
+                {list(els, p.id)}
+              </div>
+            ) : null;
+          })}
+        </>
+      ) : (
+        <>
+          {!live.length && !atEnd.length && (
+            <p className="text-[13px] text-muted">Nothing scores in {current.name}.</p>
+          )}
+          {list(live, current.id)}
+          {atEnd.length > 0 && (
+            <div
+              className={cn(
+                'rounded-lg border p-2.5 transition-colors',
+                ready ? 'border-accent bg-accent-soft' : 'border-dashed border-border',
+              )}
+            >
+              <h4
+                className={cn(
+                  'mb-2 flex items-center gap-1.5 text-[12.5px] font-semibold uppercase tracking-wide',
+                  ready ? 'text-accent' : 'text-muted',
+                )}
+              >
+                <Hourglass className="size-3.5" />
+                {ready ? `${current.name} is over: count these now` : `Count when ${current.name} ends`}
+              </h4>
+              <div className={cn(!ready && 'opacity-70')}>{list(atEnd, current.id)}</div>
+            </div>
+          )}
+        </>
+      )}
       {fouls.length > 0 && (
         <div>
           <h4 className="mb-1.5 mt-4 text-[12.5px] font-semibold uppercase tracking-wide text-muted">
@@ -69,19 +140,7 @@ export function ScorePad({
               ? '(points go to the other alliance)'
               : '(taken off this score)'}
           </h4>
-          <div className="grid grid-cols-1 gap-2.5 @lg:grid-cols-2 @4xl:grid-cols-3">
-            {fouls.map((el) => (
-              <Item
-                key={el.id}
-                el={el}
-                period={null}
-                counts={counts}
-                onTap={onTap}
-                disabled={disabled}
-                tone={tone}
-              />
-            ))}
-          </div>
+          {list(fouls, null)}
         </div>
       )}
     </div>
