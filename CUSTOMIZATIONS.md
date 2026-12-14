@@ -435,3 +435,26 @@ to know what to keep when combining an update with these changes.
 - **New files:** `.github/workflows/tundra-checks.yml`. Changed: `wrangler.jsonc` (the `previews` block; the setup
   wizard writes this file, so keep the block if it rewrites it).
 - **Undo:** delete the workflow and the `previews` block.
+
+## Quick adding parts (`tabs/inventory/`), added December 2026
+
+- **What:** in Parts Inventory's **Add a part**:
+  - Typing a name suggests common FTC parts (53 goBILDA and REV parts: Yellow Jacket motors, servos, hubs, sensors,
+    odometry, mecanum wheels, chassis kits…). Picking one fills in the SKU, supplier, product link and category.
+    Parts already in the inventory show first, with an **Open** button, so the same part isn't added twice.
+  - **Vendor** has a drop-down of FTC suppliers (goBILDA, REV, AndyMark, Studica, ServoCity, Axon, Swyft, Pitsco,
+    McMaster-Carr…) plus any the team has typed before.
+  - Pasting a **product link** fills in the supplier, and the part number and a name where the link has them (REV,
+    AndyMark, McMaster-Carr, Pololu, Amazon; a link to a listed part fills in everything).
+  - **Save and add another** keeps the supplier, category, bin and team for the next part.
+- **Why:** every detail had to be typed by hand, which made taking inventory slow.
+- **Adding parts to the list:** `tabs/inventory/ui/catalog.ts` (`CATALOG`). Part numbers and links there were checked
+  against goBILDA's and REV's sites in December 2026; `catalog.test.ts` checks the list has no duplicates.
+  Batteries are left out (the Battery Tracker keeps those).
+- **New files:** `tabs/inventory/ui/catalog.ts`, `tabs/inventory/ui/catalog.test.ts`, `tabs/inventory/ui/QuickAdd.tsx`,
+  `tools/tests/e2e/inventory-quick-add.spec.ts`.
+- **Edits to upstream files (keep these when updating):** `tabs/inventory/ui/Routes.tsx`: imports from `./QuickAdd`
+  and `./catalog`; `PartDialog` gets `parts`, `onOpen` and a `key`; in it, `picked`, `nameEl`, `fill` and `save`
+  (Save moved into a function, plus Save and add another), the suggestions under Name, the Vendor list and the link
+  box's `onChange`.
+- **Undo:** remove those lines and the new files. No database changes.
