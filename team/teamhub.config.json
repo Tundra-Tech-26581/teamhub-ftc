@@ -382,6 +382,16 @@
         "member"
       ],
       "positions": []
+    },
+    "inventory.manage": {
+      "types": [
+        "captain",
+        "mentor",
+        "member"
+      ],
+      "positions": [
+        "pos_inventory_manager"
+      ]
     }
   },
   "home": {
