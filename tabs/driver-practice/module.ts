@@ -4,6 +4,8 @@ import { defineModule, definePermissions } from '@teamhub/sdk/define';
 export const permissions = definePermissions('driver-practice', {
   log: { label: 'Log practice runs', default: ['member', 'captain', 'mentor'] },
   manage_fields: { label: 'Choose what to measure (custom metrics)', default: ['captain', 'mentor'], simple: true },
+  // Tundra Tech customization: live scoring rules are the team's to shape, so everyone can edit them by default.
+  edit_rules: { label: 'Edit live scoring rules (points, match periods)', default: ['member', 'captain', 'mentor'], simple: true },
 });
 
 export default defineModule({
@@ -24,5 +26,5 @@ export default defineModule({
   buckets: [],
   toolLinkSlots: [],
   widgets: [],
-  exportTables: ['drv_fields', 'drv_runs'],
+  exportTables: ['drv_fields', 'drv_runs', 'drv_rulesets', 'drv_ruleset_history', 'drv_matches'],
 });

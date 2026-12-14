@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Gamepad2, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
+import { Route, Routes, useNavigate } from 'react-router';
+import { Gamepad2, ListChecks, Pencil, Play, Plus, Radio, Settings2, Trash2, Tv } from 'lucide-react';
 import {
   Button,
   CHART_COLORS,
@@ -27,6 +28,9 @@ import {
   type FormValues,
   useConfirm,
 } from '@teamhub/ui';
+import { Display } from './Display';
+import { RulesEditor, RulesList } from './Rules';
+import { ScorerMatch, ScorerSetup } from './Scorer';
 import {
   ScopeVisibility,
   canWith,
@@ -60,6 +64,9 @@ export interface DrvRun {
   notes: string | null;
   season: string;
   created_by: string | null;
+  /** Set when the run was scored live (Tundra Tech customization). */
+  match_id?: string | null;
+  breakdown?: { opponent?: { label: string; total: number } | null } | null;
 }
 const KINDS = [
   { v: 'full', l: 'Full match' },
@@ -76,7 +83,22 @@ function useFields() {
   });
 }
 
+// Tundra Tech customization: live scoring (rules editor, scorer, TV display) lives in Rules.tsx, Scorer.tsx and Display.tsx.
 export default function DriverPracticeRoutes() {
+  return (
+    <Routes>
+      <Route index element={<Overview />} />
+      <Route path="live" element={<ScorerSetup />} />
+      <Route path="live/:id" element={<ScorerMatch />} />
+      <Route path="display" element={<Display />} />
+      <Route path="rules" element={<RulesList />} />
+      <Route path="rules/:id" element={<RulesEditor />} />
+    </Routes>
+  );
+}
+
+function Overview() {
+  const nav = useNavigate();
   const confirm = useConfirm();
   const season = useSeason();
   const runs = useRows<DrvRun>(['driver-practice', 'runs', season], (sb) => sb.from('drv_runs').select('*').eq('season', season).order('date'));
@@ -128,9 +150,20 @@ export default function DriverPracticeRoutes() {
                 Metrics
               </Button>
             )}
+            <Button size="sm" variant="ghost" icon={<ListChecks className="size-4" />} onClick={() => nav('/driver-practice/rules')}>
+              Scoring rules
+            </Button>
+            <Button size="sm" variant="ghost" icon={<Tv className="size-4" />} onClick={() => nav('/driver-practice/display')}>
+              TV display
+            </Button>
             {canLog && (
-              <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setLogging(true)}>
+              <Button icon={<Plus className="size-4" />} onClick={() => setLogging(true)}>
                 Log a run
+              </Button>
+            )}
+            {canLog && (
+              <Button variant="primary" icon={<Play className="size-4" />} onClick={() => nav('/driver-practice/live')}>
+                Score live
               </Button>
             )}
           </>
@@ -149,7 +182,7 @@ export default function DriverPracticeRoutes() {
         {runs.isLoading ? (
           <Spinner />
         ) : !list.length ? (
-          <EmptyState icon={<Gamepad2 />} title="No practice runs this season" body={<ModulePurpose moduleId="driver-practice" compact className="mt-2 text-left" />} action={canLog && <Button onClick={() => setLogging(true)}>Log the first run</Button>} />
+          <EmptyState icon={<Gamepad2 />} title="No practice runs this season" body={<ModulePurpose moduleId="driver-practice" compact className="mt-2 text-left" />} action={canLog && <Button variant="primary" onClick={() => nav('/driver-practice/live')}>Score a match live</Button>} />
         ) : (
           <>
             <Card>
@@ -178,6 +211,8 @@ export default function DriverPracticeRoutes() {
                     <span className="w-20 text-muted max-lg:shrink-0 max-sm:w-12">{formatDate(r.date)}</span>
                     <span className="flex-1 max-lg:min-w-0">
                       {name(r.driver)} + {name(r.operator)} · {KINDS.find((k) => k.v === r.kind)?.l ?? r.kind}
+                      {r.match_id && <Radio className="ml-1.5 inline size-3.5 text-muted" aria-label="Scored live" />}
+                      {r.breakdown?.opponent && <span className="text-muted"> · vs {r.breakdown.opponent.label} ({r.breakdown.opponent.total})</span>}
                       {r.notes && <span className="block truncate text-[12px] text-muted">{r.notes}</span>}
                     </span>
                     <span className="tabular font-semibold">{r.score ?? '–'}</span>

@@ -251,3 +251,27 @@ to know what to keep when combining an update with these changes.
 - **Database:** `009_short_alerts.sql`, `policies.sql`, `cron.sql`. Apply with `npm run setup` > Update (also
   redeploys the push function).
 
+
+## Live practice scoring (`tabs/driver-practice/`), added December 2026
+
+- **What:** Driver Practice can run a practice match like the field does: a **TV display** (`/driver-practice/display`,
+  full screen, clock, period, live score, field-style sounds; follows each new match by itself), a **scorer** on any
+  phone, tablet or laptop (`/driver-practice/live`: Start/Pause/End, big +/- buttons per period, one or **two
+  alliances**, two scorers at once), and a **scoring rules editor** (`/driver-practice/rules`) with periods, ways to score
+  (count, done/not done, pick one, foul), a live preview and earlier versions. Starts from BIOBUZZ or blank. **Save run**
+  writes a normal practice run with points per item.
+- **Why:** the team wanted FTC-style practice matches on the practice-room TV with a tablet for scoring, and rules any
+  member can update each season without code.
+- **Permissions:** new `driver-practice.edit_rules` (default: everyone). Scoring uses the existing `driver-practice.log`.
+- **Database:** `tabs/driver-practice/migrations/002_live_scoring.sql` (tables `drv_rulesets`, `drv_ruleset_history`,
+  `drv_matches` (realtime); nullable `drv_runs.match_id` and `drv_runs.breakdown`; functions `drv_now`,
+  `drv_match_control`, `drv_match_score`), `policies.sql` (guarded block at the end), `cron.sql` (new:
+  `drv_prune_matches` removes unsaved matches after 14 days). Apply with `npm run setup` > Update.
+- **Files:** new `scoring.ts`, `scoring.test.ts`, `driver-practice.test.ts`, `cron.sql`, `ui/live.ts`, `ui/ScorePad.tsx`,
+  `ui/Scorer.tsx`, `ui/Display.tsx`, `ui/Rules.tsx`, `tools/tests/e2e/driver-practice-live.spec.ts`. Edits to upstream
+  files: `tabs/driver-practice/module.ts` (permission, export tables), `ui/Routes.tsx` (routes for the new screens,
+  header buttons, a "scored live" mark and opponent score in Recent runs; the old page is now `Overview`), `README.md`.
+  If an update changes `Routes.tsx`, keep upstream's version and re-add the `<Routes>` wrapper and buttons. If upstream
+  adds its own `002_` migration, renumber ours to the next free number.
+- **Undo:** restore `module.ts`, `Routes.tsx` and `README.md` from upstream and delete the new files. Keep the migration
+  (unused tables are harmless).
