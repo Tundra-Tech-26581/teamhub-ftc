@@ -10,6 +10,8 @@ import { ModuleRoute } from './ModuleRoute';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Home } from '../home/Home';
 import { markTourSeen, onOpenTour, tourSeen } from './tourState';
+// Tundra Tech customization (quick access): remembers recently used pages for the Recent card on Home.
+import { useTrackRecent } from '../home/quick';
 
 const People = lazy(() => import('../people/PeoplePage'));
 const Admin = lazy(() => import('../admin/AdminPage'));
@@ -22,6 +24,7 @@ export function Shell() {
   const [helpOpen, setHelpOpen] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
+  useTrackRecent();
   const lastG = useRef(0);
   const modules = runtime().modules;
   const { me } = useSession();

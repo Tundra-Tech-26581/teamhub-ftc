@@ -34,7 +34,10 @@ export default function CustomizeDialog({
   };
   const save = async (reset = false) => {
     setBusy(true);
-    const { error } = await sb.from('profiles').update({ home_prefs: reset ? null : { order: list, hidden: [...off] } }).eq('id', me.id);
+    // Tundra Tech customization (quick access): keep favorites and card settings; Reset only resets the layout.
+    const { favorites, quick } = me.profile.home_prefs ?? {};
+    const keep = favorites || quick ? { favorites, quick } : null;
+    const { error } = await sb.from('profiles').update({ home_prefs: reset ? keep : { ...keep, order: list, hidden: [...off] } }).eq('id', me.id);
     setBusy(false);
     if (error) return toast.error(friendlyError(error));
     qc.invalidateQueries({ queryKey: ['core', 'me'] });

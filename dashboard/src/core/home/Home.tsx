@@ -35,7 +35,10 @@ function Greeting({ teamId }: { teamId: string | null }) {
 function defaultOrder(me: ReturnType<typeof useMe>): string[] {
   const types = me.memberships.filter((m) => m.status === 'active').map((m) => m.type);
   const t = types.includes('mentor') ? 'mentor' : types.includes('captain') ? 'captain' : 'member';
-  return runtime().config.home.defaults[t] ?? [];
+  // Tundra Tech customization (quick access): Favorites and Recently used come first, Season stats after Team info.
+  const base = runtime().config.home.defaults[t] ?? [];
+  const at = Math.max(0, base.indexOf('core:team') + 1);
+  return ['core:favorites', 'core:recent', ...base.slice(0, at), 'core:season-stats', ...base.slice(at)];
 }
 
 export function Home() {

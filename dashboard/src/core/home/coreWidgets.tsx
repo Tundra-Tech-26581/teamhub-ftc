@@ -150,4 +150,8 @@ export const CORE_WIDGETS: (WidgetDef & { module: 'core' })[] = [
   { id: 'team', title: 'Team info', component: TeamInfo, module: 'core' },
   { id: 'links', title: 'Team tools', component: QuickLinks, module: 'core' },
   { id: 'activity', title: 'Recent activity', size: 'lg', component: RecentActivity, module: 'core' },
+  // Tundra Tech customization (quick access, CUSTOMIZATIONS.md): see QuickCards.tsx.
+  { id: 'favorites', title: 'Favorites', component: lazy(() => import('./QuickCards').then((m) => ({ default: m.FavoritesCard }))), module: 'core' },
+  { id: 'recent', title: 'Recently used', component: lazy(() => import('./QuickCards').then((m) => ({ default: m.RecentCard }))), module: 'core' },
+  { id: 'season-stats', title: 'Season stats', component: lazy(() => import('./QuickCards').then((m) => ({ default: m.SeasonStatsCard }))), module: 'core' },
 ];

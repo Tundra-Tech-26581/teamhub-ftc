@@ -40,6 +40,23 @@ export interface Profile {
 export interface HomePrefs {
   order?: string[];
   hidden?: string[];
+  /** Tundra Tech customization (quick access): favorite pages, in order (module ids, or 'people' / 'links'). */
+  favorites?: string[];
+  /** Tundra Tech customization (quick access): this person's settings for the Favorites, Recent and Season stats cards. */
+  quick?: QuickPrefs;
+}
+/** Tundra Tech customization (quick access, dashboard/src/core/home/quick*.tsx). Every field is optional. */
+export interface QuickPrefs {
+  /** Show favorites at the top of the side menu (default on). */
+  sidebar?: boolean;
+  /** How many recently used pages the Recent card lists (default 6). */
+  recentCount?: number;
+  /** Leave favorites out of the Recent card (default on). */
+  recentSkipFavorites?: boolean;
+  /** Season stats card: a team id, or null to follow the team picker (default). */
+  statsTeam?: string | null;
+  /** Season stats card: which stats to show, in order (default: STATS_DEFAULT). */
+  stats?: string[];
 }
 export interface Membership {
   user_id: string;

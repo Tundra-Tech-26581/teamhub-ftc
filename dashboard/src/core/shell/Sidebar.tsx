@@ -10,6 +10,8 @@ import { ProgramLogo, TeamLogo } from '../auth/AuthLayout';
 import { NotificationsButton } from './Notifications';
 import { useTheme } from './theme';
 import { openTour } from './tourState';
+// Tundra Tech customization (quick access): favorites. See dashboard/src/core/home/quick.tsx.
+import { FavoriteMark, FavoriteStar, SidebarFavorites } from '../home/quick';
 
 const CATEGORY_LABEL: Record<string, string> = { team: 'Team', engineering: 'Engineering', competition: 'Competition', outreach: 'Outreach & Business' };
 
@@ -17,17 +19,25 @@ function ModuleItem({ m, onNavigate }: { m: LoadedModule; onNavigate: () => void
   const count = m.client.useBadge?.();
   const Icon = m.client.icon;
   return (
-    <SidebarItem
-      as={NavLink}
-      to={`/${m.manifest.id}`}
-      icon={<Icon />}
-      label={m.manifest.name}
-      count={count}
-      onClick={onNavigate}
-      className={({ isActive }: { isActive: boolean }) =>
-        cn('flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13.5px] transition-colors', isActive ? 'bg-accent-soft font-medium text-fg [&_svg]:text-accent' : 'text-fg/85 hover:bg-bg-subtle')
-      }
-    />
+    <div className="group relative">
+      <SidebarItem
+        as={NavLink}
+        to={`/${m.manifest.id}`}
+        icon={<Icon />}
+        label={
+          <>
+            {m.manifest.name}
+            <FavoriteMark id={m.manifest.id} />
+          </>
+        }
+        count={count}
+        onClick={onNavigate}
+        className={({ isActive }: { isActive: boolean }) =>
+          cn('flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13.5px] transition-colors', isActive ? 'bg-accent-soft font-medium text-fg [&_svg]:text-accent' : 'text-fg/85 hover:bg-bg-subtle')
+        }
+      />
+      <FavoriteStar id={m.manifest.id} name={m.manifest.name} />
+    </div>
   );
 }
 
@@ -64,6 +74,7 @@ export function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSe
         <SidebarSection collapsible={false}>
           <SidebarItem as={NavLink} to="/" end icon={<HomeIcon />} label="Home" active={loc.pathname === '/'} onClick={onNavigate} />
         </SidebarSection>
+        <SidebarFavorites onNavigate={onNavigate} />
         {nav.map((section) => (
           <SidebarSection key={section.category} title={CATEGORY_LABEL[section.category]}>
             {section.items.map((id) => {
@@ -73,8 +84,14 @@ export function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSe
           </SidebarSection>
         ))}
         <SidebarSection title="Program" collapsible={false}>
-          <SidebarItem as={NavLink} to="/people" icon={<Users />} label="People" count={pendingCount || undefined} active={loc.pathname.startsWith('/people')} onClick={onNavigate} />
-          <SidebarItem as={NavLink} to="/links" icon={<Link2 />} label="Links" active={loc.pathname.startsWith('/links')} onClick={onNavigate} />
+          <div className="group relative">
+            <SidebarItem as={NavLink} to="/people" icon={<Users />} label={<>People<FavoriteMark id="people" /></>} count={pendingCount || undefined} active={loc.pathname.startsWith('/people')} onClick={onNavigate} />
+            <FavoriteStar id="people" name="People" />
+          </div>
+          <div className="group relative">
+            <SidebarItem as={NavLink} to="/links" icon={<Link2 />} label={<>Links<FavoriteMark id="links" /></>} active={loc.pathname.startsWith('/links')} onClick={onNavigate} />
+            <FavoriteStar id="links" name="Links" />
+          </div>
           {me?.isAdmin && <SidebarItem as={NavLink} to="/admin" icon={<Shield />} label="Admin" dot={!!update} title={update ? `TeamHub ${update.version} is available` : undefined} active={loc.pathname.startsWith('/admin')} onClick={onNavigate} />}
         </SidebarSection>
       </div>

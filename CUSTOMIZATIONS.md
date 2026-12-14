@@ -285,3 +285,33 @@ to know what to keep when combining an update with these changes.
   adds its own `002_` migration, renumber ours to the next free number.
 - **Undo:** restore `module.ts`, `Routes.tsx` and `README.md` from upstream and delete the new files. Keep the migration
   (unused tables are harmless).
+
+## Quick access on Home: favorites, recently used, season stats (core), added December 2026
+
+- **What:** a star beside every tab (and People, Links) in the side menu adds it to your **Favorites**: a Home card of
+  big tiles and, unless turned off, a Favorites section at the top of the menu. Until someone picks their own, they get
+  the team's defaults: Chat, Driver Practice, Code Hub, Scouting, Attendance (`DEFAULT_FAVORITES`; turned-off tabs are
+  skipped). **Recently used** lists the tabs opened lately on that device. **Season stats** shows the team's record,
+  best rank, best OPR, world OPR rank, events and awards from FTCScout. Each card has its own settings (favorites and
+  order; how many recent tabs and whether favorites count; which team and which stats, in what order). Phones use the
+  Favorites card's settings to pick favorites (no hover star).
+- **Why:** the team wanted quick access to the tabs they use most.
+- **Storage:** favorites and card settings are saved in the person's Home layout (`profiles.home_prefs.favorites` and
+  `.quick`), so they follow them across devices; recently used is kept in the browser (`localStorage`, per person).
+  No database change.
+- **New files:** `dashboard/src/core/home/quick.tsx` (menu star, menu Favorites, saving, recent tracking),
+  `QuickCards.tsx` (the three cards, loaded with Home), `seasonSummary.ts` (stats math), tests
+  `tools/tests/scripts/quick-access.test.ts` and `tools/tests/e2e/home-quick-access.spec.ts`.
+- **Edits to upstream files (keep these when updating):**
+  - `packages/sdk/src/types.ts`: `HomePrefs.favorites`, `HomePrefs.quick` and `QuickPrefs`.
+  - `dashboard/src/core/shell/Sidebar.tsx`: imports from `../home/quick`; each tab (and People, Links) is wrapped in
+    `<div className="group relative">` with `<FavoriteStar>` and a `<FavoriteMark>` after its name; `<SidebarFavorites>`
+    after the Home item.
+  - `dashboard/src/core/shell/Shell.tsx`: imports and calls `useTrackRecent()`.
+  - `dashboard/src/core/home/coreWidgets.tsx`: three entries at the end of `CORE_WIDGETS` (`favorites`, `recent`,
+    `season-stats`).
+  - `dashboard/src/core/home/Home.tsx`: `defaultOrder()` puts Favorites and Recently used first and Season stats after
+    Team info.
+  - `dashboard/src/core/home/CustomizeDialog.tsx`: Save keeps `favorites` and `quick`; Reset only resets the layout.
+- **Undo:** restore those six files from upstream and delete the new files. Saved favorites stay in `home_prefs`
+  (harmless).
