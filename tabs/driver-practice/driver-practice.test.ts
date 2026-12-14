@@ -108,11 +108,11 @@ describe('live practice scoring (RLS + functions)', () => {
     );
     const [lead] = await db.as(
       member,
-      `select state, extract(epoch from started_at - now())::numeric(6,2) ahead from drv_match_control($1, 'start', 5680)`,
+      `select state, extract(epoch from started_at - now())::numeric(6,2) ahead from drv_match_control($1, 'start', 5010)`,
       [m2],
     );
     expect(lead.state).toBe('running');
-    expect(Number(lead.ahead)).toBeCloseTo(5.68, 1);
+    expect(Number(lead.ahead)).toBeCloseTo(5.01, 1);
     expect((await db.as(member, `select state from drv_match_control($1, 'pause', 0)`, [m2]))[0].state).toBe(
       'paused',
     );

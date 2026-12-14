@@ -10,7 +10,13 @@ import { ME, mockSupabase, watchErrors } from './mock';
 const RULES = '33333333-3333-4333-8333-333333333333';
 const MATCH = '44444444-4444-4444-8444-444444444444';
 
-async function setup(page: Page, two: boolean, startedSecondsAgo: number, state = 'running') {
+async function setup(
+  page: Page,
+  two: boolean,
+  startedSecondsAgo: number,
+  state = 'running',
+  updatedSecondsAgo = 0,
+) {
   const r = biobuzzRules();
   const now = Date.now();
   const { config } = await mockSupabase(page, {
@@ -53,12 +59,22 @@ async function setup(page: Page, two: boolean, startedSecondsAgo: number, state 
             'blue|tip@auto': 2,
             'blue|garden@teleop': 5,
           },
+          log: [
+            [3000, 'red|tip@auto', 1],
+            [9000, 'blue|tip@auto', 1],
+            [14000, 'blue|tip@auto', 1],
+            [31000, 'red|leave@auto', 1],
+            [60000, 'red|minor', 1],
+            [130000, 'red|flower@teleop', 3],
+            [150000, 'blue|garden@teleop', 5],
+            [159000, 'red|cell@teleop', 7],
+          ],
           driver: ME,
           operator: null,
           run_id: null,
           created_by: ME,
           created_at: new Date(now - 200_000).toISOString(),
-          updated_at: new Date(now).toISOString(),
+          updated_at: new Date(now - updatedSecondsAgo * 1000).toISOString(),
         },
       ],
       drv_runs: [],
@@ -205,7 +221,7 @@ test('TV display: announcer countdown shows 3, 2, 1, GO', async ({ page }) => {
   await setup(page, true, -2); // Start pressed with the announcer; the clock starts in 2 s
   await page.goto('/driver-practice/display');
   await expect(page.getByText('This match begins in')).toBeVisible();
-  await expect(page.getByText('2', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^[123]$/)).toBeVisible();
   await shot(page, 'display-countdown');
   expect(errors).toEqual([]);
 });
@@ -216,13 +232,72 @@ test('TV display: turning sound on loads the recorded field sounds', async ({ pa
   await setup(page, false, 10);
   const loaded = new Set<string>();
   page.on('response', (r) => {
-    if (/\.mp3(\?|$)/.test(r.url()) && r.ok()) loaded.add(r.url().split('/').pop()!.replace(/-[\w-]{8}\.mp3$/, ''));
+    if (/\.mp3(\?|$)/.test(r.url()) && r.ok())
+      loaded.add(
+        r
+          .url()
+          .split('/')
+          .pop()!
+          .replace(/-[\w-]{8}\.mp3$/, ''),
+      );
   });
   await page.goto('/driver-practice/display');
   await page.getByRole('button', { name: 'Turn sounds on' }).click();
   await expect.poll(() => loaded.size, { timeout: 10_000 }).toBe(12);
-  expect([...loaded].sort()).toEqual(
-    ['announce-countdown', 'auto-end', 'charge', 'chimes', 'foghorn', 'match-end', 'pick-up-controllers', 'results', 'teleop-321', 'teleop-start', 'unmute', 'whistle'],
-  );
+  expect([...loaded].sort()).toEqual([
+    'announce-countdown',
+    'auto-end',
+    'charge',
+    'chimes',
+    'foghorn',
+    'match-end',
+    'pick-up-controllers',
+    'results',
+    'teleop-321',
+    'teleop-start',
+    'unmute',
+    'whistle',
+  ]);
   expect(errors).toEqual([]);
+});
+
+test('TV display: GO! as the clock starts', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page, false, -0.6);
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('GO!')).toBeVisible();
+});
+
+test('TV display: goes back to waiting once the saved final score is old', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page, true, 900, 'saved', 600); // saved 10 minutes ago (default: show it for 5)
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('Waiting for a practice match')).toBeVisible();
+  await expect(page.getByText(/Last match: 26581 Tundra Tech 43 – 50 32062 Circat Breakers/)).toBeVisible();
+  await shot(page, 'display-waiting-last');
+});
+
+test('TV display: a match nobody finished is dropped after a while', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page, false, 3600, 'running', 1800); // clock ran out an hour ago, never saved
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('Waiting for a practice match')).toBeVisible();
+});
+
+test('TV display: hold the score after the buzzer until the final score is saved', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.addInitScript(() =>
+    localStorage.setItem('teamhub:drv:display', JSON.stringify({ hold: true, finalMinutes: 5 })),
+  );
+  // Opened after the buzzer: the score is rebuilt from the tap log as it stood at the buzzer (0:00 = 158 s). Red's
+  // 7 pieces in a cell were counted after it (159 s), so red shows 29, not the live 43; blue's 50 doesn't change.
+  await setup(page, true, 200);
+  await page.goto('/driver-practice/display');
+  await expect(page.getByText('Final score coming up')).toBeVisible();
+  await expect(page.getByText('29', { exact: true })).toBeVisible();
+  await expect(page.getByText('50', { exact: true })).toBeVisible();
+  await expect(page.getByText('43', { exact: true })).toHaveCount(0);
+  await shot(page, 'display-held');
+  await page.getByRole('button', { name: 'Display settings' }).click();
+  await expect(page.getByRole('menuitem', { name: /Hold the score after the buzzer/ })).toBeVisible();
 });

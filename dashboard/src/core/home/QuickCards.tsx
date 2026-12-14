@@ -24,11 +24,15 @@ import {
 import {
   awardLabel,
   getQuickStats,
+  getStateRank,
+  isModuleEnabled,
   ordinal,
   runtime,
+  useFtcTeam,
   useFtcTeamEvents,
   useMe,
   useSeason,
+  useSupabase,
   useViewableTeams,
 } from '@teamhub/sdk';
 import { summarizeSeason } from './seasonSummary';
@@ -312,20 +316,58 @@ function RecentDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ── Season stats ────────────────────────────────────────────────────────────
+// ── Season standings ────────────────────────────────────────────────────────
 
-/** Every stat the card can show; people pick which, and in what order. */
+/** Everything the card can show; people pick which, and in what order. All "where we stand now", not personal bests. */
 export const STATS: { id: string; label: string }[] = [
+  { id: 'league', label: 'League rank' },
+  { id: 'state', label: 'State rank' },
+  { id: 'world', label: 'World rank' },
   { id: 'record', label: 'Win-loss record' },
-  { id: 'bestRank', label: 'Best event rank' },
-  { id: 'opr', label: 'Best OPR' },
-  { id: 'worldOpr', label: 'World OPR rank' },
-  { id: 'avg', label: 'Best average score' },
+  { id: 'opr', label: 'Season OPR' },
+  { id: 'latest', label: 'Rank at the latest event' },
+  { id: 'avg', label: 'Average score at the latest event' },
   { id: 'events', label: 'Events played' },
   { id: 'matches', label: 'Qualification matches played' },
   { id: 'awards', label: 'Awards' },
 ];
-export const STATS_DEFAULT = ['record', 'bestRank', 'opr', 'worldOpr', 'events', 'awards'];
+export const STATS_DEFAULT = ['league', 'state', 'world', 'record', 'opr', 'latest', 'awards'];
+
+interface LeagueRank {
+  rank: number;
+  source: 'scoreboard' | 'first';
+  region: string | null;
+  league: string | null;
+}
+
+/**
+ * League rank from Scouting's league sync (FIRST's published rankings, or the scoreboard rank typed in today), when the
+ * Scouting tab is on and FIRST's API is connected there. Null otherwise.
+ */
+function useLeagueRank(team: number | null | undefined) {
+  const sb = useSupabase();
+  return useQuery({
+    queryKey: ['scouting', 'league-rank', team],
+    enabled: !!team && isModuleEnabled('scouting'),
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await sb.rpc('sct_league_rank', { p_team: team });
+      if (error) return null;
+      return ((data ?? []) as LeagueRank[])[0] ?? null;
+    },
+  });
+}
+
+/** FTCScout's region code for a team, e.g. "USAK" (from the league sync, or the team's state on FTCScout). */
+function regionOf(
+  league: LeagueRank | null | undefined,
+  team: { location: { state: string | null; country: string | null } | null } | null | undefined,
+) {
+  if (league?.region) return league.region;
+  const loc = team?.location;
+  if (loc?.state && /^(USA?|United States)$/i.test(loc.country ?? '')) return `US${loc.state}`;
+  return null;
+}
 
 export function SeasonStatsCard({ teamId }: { teamId: string | null }) {
   const me = useMe();
@@ -347,64 +389,104 @@ export function SeasonStatsCard({ teamId }: { teamId: string | null }) {
     staleTime: 30 * 60_000,
     queryFn: () => getQuickStats(team!.number!, season),
   });
-  if (!team) return null;
   const show = (prefs.stats?.length ? prefs.stats : STATS_DEFAULT).filter((id) =>
     STATS.some((x) => x.id === id),
   );
+  const ftcTeam = useFtcTeam(team?.number);
+  const league = useLeagueRank(show.includes('league') || show.includes('state') ? team?.number : null);
+  const region = regionOf(league.data, ftcTeam.data);
+  const state = useQuery({
+    queryKey: ['ftcscout', 'state-rank', team?.number, season, region],
+    enabled: !!team?.number && !!region && show.includes('state'),
+    staleTime: 30 * 60_000,
+    retry: false,
+    queryFn: () => getStateRank(team!.number!, season, region!).catch(() => null),
+  });
+  if (!team) return null;
   const s = events.data ? summarizeSeason(events.data, awardLabel) : null;
   const tiles = show.filter((id) => id !== 'awards');
+  const stateName = region?.replace(/^US/, '') ?? null;
   const tile = (id: string) => {
     if (!s) return null;
     switch (id) {
+      case 'league':
+        return (
+          <StatTile
+            key={id}
+            label="League rank"
+            value={league.data ? ordinal(league.data.rank) : '–'}
+            hint={
+              league.data
+                ? league.data.source === 'scoreboard'
+                  ? "From today's scoreboard"
+                  : `${league.data.league ?? 'League'} · from FIRST`
+                : isModuleEnabled('scouting')
+                  ? 'Not published yet'
+                  : 'Needs the Scouting tab'
+            }
+          />
+        );
+      case 'state':
+        return (
+          <StatTile
+            key={id}
+            label="State rank"
+            value={state.data ? `#${state.data}` : '–'}
+            hint={state.data ? `By OPR in ${stateName}` : region ? 'Not ranked yet' : 'Location unknown'}
+          />
+        );
+      case 'world': {
+        const tot = world.data?.tot;
+        return (
+          <StatTile
+            key={id}
+            label="World rank"
+            value={tot ? `#${tot.rank.toLocaleString()}` : '–'}
+            hint={
+              tot && world.data?.count
+                ? `By OPR, of ${world.data.count.toLocaleString()} teams`
+                : 'Not ranked yet'
+            }
+          />
+        );
+      }
       case 'record':
         return (
           <StatTile
             key={id}
             label="Record"
             value={s.played ? `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}` : '–'}
-            hint={s.played ? `${pct(s.wins, s.wins + s.losses + s.ties)} won` : 'No matches yet'}
+            hint={s.played ? `${pct(s.wins, s.wins + s.losses + s.ties)} won this season` : 'No matches yet'}
           />
         );
-      case 'bestRank':
-        return (
-          <StatTile
-            key={id}
-            label="Best rank"
-            value={s.bestRank ? ordinal(s.bestRank.rank) : '–'}
-            hint={s.bestRank?.event}
-          />
-        );
-      case 'opr':
-        return (
-          <StatTile
-            key={id}
-            label="Best OPR"
-            value={s.bestOpr ? s.bestOpr.value.toFixed(1) : '–'}
-            hint={s.bestOpr?.event ?? 'Points per match, no penalties'}
-          />
-        );
-      case 'worldOpr': {
+      case 'opr': {
         const tot = world.data?.tot;
+        const v = tot?.value ?? s.latest?.opr ?? null;
         return (
           <StatTile
             key={id}
-            label="World OPR rank"
-            value={tot ? `#${tot.rank}` : '–'}
-            hint={
-              tot && world.data?.count
-                ? `of ${world.data.count.toLocaleString()} teams · OPR ${tot.value.toFixed(1)}`
-                : 'From FTCScout'
-            }
+            label="Season OPR"
+            value={v != null ? v.toFixed(1) : '–'}
+            hint="Points per match, no penalties"
           />
         );
       }
+      case 'latest':
+        return (
+          <StatTile
+            key={id}
+            label="Latest event"
+            value={s.latest?.rank != null ? ordinal(s.latest.rank) : '–'}
+            hint={s.latest?.event ?? 'No results yet'}
+          />
+        );
       case 'avg':
         return (
           <StatTile
             key={id}
-            label="Best average"
-            value={s.bestAvg ? s.bestAvg.value.toFixed(1) : '–'}
-            hint={s.bestAvg?.event}
+            label="Latest average"
+            value={s.latest?.avg != null ? s.latest.avg.toFixed(1) : '–'}
+            hint={s.latest?.event ?? 'No results yet'}
           />
         );
       case 'events':
@@ -427,10 +509,10 @@ export function SeasonStatsCard({ teamId }: { teamId: string | null }) {
     <Card>
       <CardHeader
         icon={<BarChart3 className="size-4" />}
-        title="Season stats"
+        title="Season standings"
         subtitle={`${teams.length > 1 ? `${team.name} #${team.number} · ` : ''}${label}`}
         action={
-          <IconButton label="Season stats settings" size="sm" onClick={() => setEditing(true)}>
+          <IconButton label="Season standings settings" size="sm" onClick={() => setEditing(true)}>
             <Settings2 className="size-4" />
           </IconButton>
         }
@@ -447,7 +529,7 @@ export function SeasonStatsCard({ teamId }: { teamId: string | null }) {
           </div>
         ) : events.isError ? (
           <p className="text-[13px] text-muted">
-            FTCScout didn't answer. Stats show again once it's reachable.
+            FTCScout didn't answer. Standings show again once it's reachable.
           </p>
         ) : (
           <>
@@ -476,8 +558,8 @@ export function SeasonStatsCard({ teamId }: { teamId: string | null }) {
             {s && !s.played && (
               <p className="text-[12.5px] text-muted">
                 No results yet
-                {s.upcoming ? `; ${s.upcoming} event${s.upcoming > 1 ? 's' : ''} coming up` : ''}. Stats fill
-                in as FTCScout gets each event's results.
+                {s.upcoming ? `; ${s.upcoming} event${s.upcoming > 1 ? 's' : ''} coming up` : ''}. Standings
+                fill in as each event's results are published.
               </p>
             )}
           </>
@@ -517,8 +599,8 @@ function StatsDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       open
       onOpenChange={(v) => !v && onClose()}
-      title="Season stats"
-      description="Results come from FTCScout. These choices only change your own Home."
+      title="Season standings"
+      description="Ranks and results come from FTCScout (league rank from FIRST, through Scouting). These choices only change your own Home."
       footer={
         <>
           <Button

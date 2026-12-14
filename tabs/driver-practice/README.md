@@ -20,10 +20,13 @@
 - **TV display** (`/driver-practice/display`): the clock, period and live score in big type over a glow that changes
   color with the match (auto, transition, driver-controlled, warning, last five seconds), a timeline of the periods,
   "+20 Hive tip" chips as points come in, "Counting the final score" after the buzzer, and the final score with the
-  winner once the run is saved. Full screen, and it follows each new match by itself. `?team=<id>` pins it to one team.
+  winner once the run is saved. Full screen, and it follows each new match by itself, going back to a waiting screen
+  once the last match is old. Its gear menu (saved on that screen) can **hold the score after the buzzer**: the score
+  freezes as it stood at the buzzer until the scorer saves the final score, and how long a saved final score stays up.
+  `?team=<id>` pins it to one team.
 - **Sounds** (TV, and the scorer if turned on): the team's recorded field sounds in `sounds/` (see its README), timed
   like the field (Competition Manual Table 9-1): the announcer's "This match begins in 3, 2, 1, GO" (Start waits
-  5.7 s for it; can be turned off per device on the scorer) with a big 3-2-1-GO on the TV, the charge at the start,
+  5 s for it and the clock starts on "GO"; can be turned off per device on the scorer) with a big 3-2-1-GO on the TV, the charge at the start,
   the end-of-auto buzzer, "Drivers, pick up your controllers" and "3-2-1" in the transition, the driver-controlled
   start, chimes and whistle at warning times, the end buzzer, a results sound when the run is saved, and a foghorn
   when a running match is cancelled. Countdown beeps for the last seconds of every period (5 by default, set per

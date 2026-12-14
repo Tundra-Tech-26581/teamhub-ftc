@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Maximize, Minimize, Trophy, Volume2, VolumeX, X } from 'lucide-react';
-import { IconButton, QRCode, cn } from '@teamhub/ui';
+import { Check, Maximize, Minimize, Settings2, Trophy, Volume2, VolumeX, X } from 'lucide-react';
+import { IconButton, Menu, QRCode, cn } from '@teamhub/ui';
 import { runtime, useRealtime, useSupabase, useTeamScope } from '@teamhub/sdk';
 import {
   clock,
   ANNOUNCE,
   countdownWord,
+  countsAt,
   formatClock,
   isEndScored,
   matchScores,
@@ -38,6 +39,8 @@ import {
  */
 export function useCueSounds(periods: Period[], m: DrvMatch | null, now: number, on: boolean) {
   const last = useRef<{ id: string; t: number; over: boolean; state: string } | null>(null);
+  // A match started with the announcer: its cue plays the charge too, so the clock-start charge is skipped.
+  const announced = useRef<string | null>(null);
   const view = m ? clock(periods, m, now) : null;
   const t = !m || !view || view.phase === 'ready' ? -Infinity : view.elapsedMs;
   const over = view?.phase === 'over' && m?.state !== 'aborted';
@@ -56,6 +59,8 @@ export function useCueSounds(periods: Period[], m: DrvMatch | null, now: number,
     // so the recordings join in partway and stay in time with the clock.
     const from = prev.t === -Infinity ? (t < 0 ? -ANNOUNCE.leadMs - 1 : -1) : prev.t;
     const cues = timedCues(periods, from, t);
+    if (cues.some((c) => c.cue === 'announce')) announced.current = m.id;
+    if (announced.current === m.id) cues.splice(0, cues.length, ...cues.filter((c) => c.cue !== 'start'));
     // Ended early with the End button: still sound the buzzer.
     if (over && !prev.over && !cues.some((c) => c.cue === 'end')) cues.push({ cue: 'end', at: t });
     // After a hiccup (a sleeping tab), play only the latest couple of cues rather than a burst.
@@ -82,6 +87,39 @@ function mood(view: ClockView | null, m: DrvMatch | null): { glow: string; glow2
  * The big screen: clock and live score of the newest match, for a TV or projector. It follows each new match on its
  * own, so it can stay open all practice. `?team=<id>` pins it to one team.
  */
+/** This screen's own settings (each TV or laptop keeps its own). */
+interface DisplayPrefs {
+  /** After the buzzer, keep showing the score as it was until the scorer saves the final score. */
+  hold: boolean;
+  /** Minutes to keep showing a saved final score before going back to the waiting screen; 0 = until the next match. */
+  finalMinutes: number;
+}
+const PREFS_KEY = 'teamhub:drv:display';
+function readPrefs(): DisplayPrefs {
+  try {
+    return {
+      hold: false,
+      finalMinutes: 5,
+      ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<DisplayPrefs>),
+    };
+  } catch {
+    return { hold: false, finalMinutes: 5 };
+  }
+}
+
+/**
+ * Whether the newest match is old news, so the TV goes back to its waiting screen: a cancelled match after a few
+ * seconds, a saved one after the chosen minutes, and matches left unfinished (never started, paused or never saved)
+ * after a while.
+ */
+export function isStale(m: DrvMatch, view: ClockView, nowMs: number, finalMinutes: number): boolean {
+  const quiet = nowMs - Date.parse(m.updated_at);
+  if (m.state === 'aborted') return quiet > 15_000;
+  if (m.state === 'saved') return finalMinutes > 0 && quiet > finalMinutes * 60_000;
+  if (m.state === 'ready' || m.state === 'paused') return quiet > 30 * 60_000;
+  return view.phase === 'over' && quiet > 15 * 60_000;
+}
+
 export function Display() {
   const sb = useSupabase();
   const qc = useQueryClient();
@@ -108,7 +146,18 @@ export function Display() {
   const sets = useRulesets();
   const m = latest.data ?? null;
   const rules = useMemo<Rules | null>(() => (m ? playRules(m, sets.data) : null), [m, sets.data]);
-  const now = useNow(!!m && (m.state === 'running' || m.state === 'paused'), 100);
+  const live = !!m && (m.state === 'running' || m.state === 'paused');
+  // Ticks fast during a match, and once a second otherwise (to notice when the last match gets old).
+  const now = useNow(true, live ? 100 : 1000);
+  const [prefs, setPrefsState] = useState(readPrefs);
+  const setPrefs = (p: DisplayPrefs) => {
+    setPrefsState(p);
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    } catch {
+      /* fine: kept until the page closes */
+    }
+  };
   const [sound, setSound] = useState(audioReady());
   const [full, setFull] = useState(!!document.fullscreenElement);
   const [idle, setIdle] = useState(false);
@@ -131,14 +180,42 @@ export function Display() {
     };
   }, []);
 
-  const view = m && rules ? clock(rules.periods, m, now) : null;
-  const scores = m && rules ? matchScores(rules, m.counts, m.two_alliances) : null;
+  const fullView = m && rules ? clock(rules.periods, m, now) : null;
+  const stale = !!m && !!fullView && isStale(m, fullView, now, prefs.finalMinutes);
+  // The last saved match, for a line on the waiting screen.
+  const lastSaved =
+    stale && m?.state === 'saved' && rules ? { m, s: matchScores(rules, m.counts, m.two_alliances) } : null;
+  const view = stale ? null : fullView;
+  // "Hold the score": after the buzzer, show the score as it stood at the buzzer until the final score is saved. It's
+  // replayed from the match's tap log (exact, even for a screen opened later); until that loads, what this screen saw
+  // before the buzzer.
+  const beforeBuzzer = useRef<{ id: string; counts: DrvMatch['counts'] } | null>(null);
+  if (m && fullView && fullView.phase !== 'over') beforeBuzzer.current = { id: m.id, counts: m.counts };
+  const holding = prefs.hold && fullView?.phase === 'over' && m?.state !== 'saved' && m?.state !== 'aborted';
+  const log = useQuery({
+    queryKey: ['driver-practice', 'log', m?.id],
+    enabled: holding && !!m,
+    staleTime: Infinity,
+    meta: { persist: false },
+    queryFn: async () =>
+      (await sb.from('drv_matches').select('log').eq('id', m!.id).maybeSingle()).data?.log ?? null,
+  });
+  const heldCounts =
+    holding && m && rules && fullView
+      ? log.data
+        ? countsAt(rules, log.data, fullView.elapsedMs)
+        : beforeBuzzer.current?.id === m.id
+          ? beforeBuzzer.current.counts
+          : m.counts
+      : null;
+  const scores = m && rules && !stale ? matchScores(rules, heldCounts ?? m.counts, m.two_alliances) : null;
   const seg = view?.segment;
   const final = view?.phase === 'over' && m?.state === 'saved';
   const counting = view?.phase === 'over' && m?.state !== 'saved' && m?.state !== 'aborted';
   const lastSeconds = view?.phase === 'running' && !seg?.isBreak && view.leftMs <= 5000;
   // The announcer's "3, 2, 1, GO!" takes over the clock until the match starts.
-  const word = view?.phase === 'countdown' ? countdownWord(view.elapsedMs) : null;
+  const word =
+    view?.phase === 'countdown' || view?.phase === 'running' ? countdownWord(view.elapsedMs) : null;
   const label = !view
     ? ''
     : m?.state === 'aborted'
@@ -199,6 +276,29 @@ export function Display() {
           <span className="mx-2 text-white/25">/</span>
           Practice{setName ? ` · ${setName}` : ''}
         </p>
+        <Menu
+          label="This screen"
+          trigger={
+            <IconButton label="Display settings" className="text-white hover:bg-white/10">
+              <Settings2 className="size-5" />
+            </IconButton>
+          }
+          items={[
+            {
+              label: 'Hold the score after the buzzer',
+              hint: 'Until the scorer saves the final score',
+              icon: prefs.hold ? <Check /> : <span />,
+              onSelect: () => setPrefs({ ...prefs, hold: !prefs.hold }),
+            },
+            ...[2, 5, 15, 0].map((n, i) => ({
+              label: n ? `Show the final score for ${n} min` : 'Show the final score until the next match',
+              icon: prefs.finalMinutes === n ? <Check /> : <span />,
+              separatorBefore: i === 0,
+              onSelect: () => setPrefs({ ...prefs, finalMinutes: n }),
+            })),
+          ]}
+          footer="Saved on this screen only."
+        />
         <IconButton
           label={sound ? 'Turn sounds off' : 'Turn sounds on'}
           className="text-white hover:bg-white/10"
@@ -244,6 +344,14 @@ export function Display() {
             </div>
           </div>
           <p className="text-[min(5.5vw,46px)] font-semibold tracking-tight">Waiting for a practice match</p>
+          {lastSaved && (
+            <p className="rounded-full bg-white/10 px-5 py-1.5 text-[17px] text-white/75">
+              Last match:{' '}
+              {lastSaved.m.two_alliances
+                ? `${allianceLabel(lastSaved.m, 'red')} ${lastSaved.s.red.total} – ${lastSaved.s.blue.total} ${allianceLabel(lastSaved.m, 'blue')}`
+                : `${allianceLabel(lastSaved.m, lastSaved.m.our_alliance)} ${lastSaved.s.red.total} points`}
+            </p>
+          )}
           <p className="max-w-xl text-[18px] text-white/60">
             Scan to score on a phone or tablet, or open Driver Practice &gt; Score live. This screen follows
             each match by itself.
@@ -294,7 +402,7 @@ export function Display() {
                 <i />
                 <i />
               </span>
-              Counting the final score
+              {holding ? 'Final score coming up' : 'Counting the final score'}
             </p>
           )}
           {winner && (
@@ -451,7 +559,8 @@ function ScorePanel({
   useEffect(() => {
     const was = prev.current;
     prev.current = s;
-    if (!was) return;
+    // No chips while the score is frozen or being counted: changes then are the held score settling, not points.
+    if (!was || provisional) return;
     const add: Chip[] = [];
     for (const el of rules.elements) {
       const d = (s.byElement[el.id] ?? 0) - (was.byElement[el.id] ?? 0);
@@ -467,7 +576,7 @@ function ScorePanel({
     const ids = add.map((a) => a.id);
     const t = setTimeout(() => setChips((c) => c.filter((x) => !ids.includes(x.id))), 2200);
     return () => clearTimeout(t);
-  }, [s, rules, two]);
+  }, [s, rules, two, provisional]);
 
   const tint = solo
     ? 'from-white/[0.10] to-white/[0.04] border-white/15'
@@ -513,7 +622,11 @@ function ScorePanel({
           ))}
         </div>
       </div>
-      <div className="mt-[0.6vh] flex flex-wrap justify-center gap-x-[1.6vw] gap-y-1 text-[min(1.7vw,2.6vh)] text-white/80">
+      <div
+        className={cn(
+          'mt-[0.6vh] flex flex-wrap justify-center gap-x-[1.6vw] gap-y-1 text-[min(1.7vw,2.6vh)] text-white/80',
+        )}
+      >
         {rules.periods.map((p) => (
           <span key={p.id} className="whitespace-nowrap">
             {p.name} <span className="tabular font-semibold text-white">{s.byPeriod[p.id] ?? 0}</span>

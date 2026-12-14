@@ -270,6 +270,12 @@ to know what to keep when combining an update with these changes.
   by `ui/live.ts`, so they're only downloaded when someone turns sound on); an announcer countdown before the start
   (`ANNOUNCE` in `scoring.ts`; migration `003_start_countdown.sql` adds `drv_match_control(match, action, lead_ms)`,
   which starts the clock up to 15 s ahead); results and unmute sounds. Apply with `npm run setup` > Update.
+- **Follow-up (TV fixes):** the clock starts as the announcer says "GO" (`ANNOUNCE.leadMs` 5010; the charge follows
+  0.67 s later, as before) and the TV flashes GO!; the TV goes back to its waiting screen (with a "Last match" line)
+  once the newest match is old news (`isStale`: cancelled after 15 s, saved after 2/5/15 min or never, unfinished after
+  15-30 min); a per-screen **Hold the score after the buzzer** option freezes the TV's score at the buzzer until the
+  final score is saved, replayed from the match's tap log (`countsAt` in `scoring.ts`). Display settings are in the
+  TV's gear menu, saved in that browser. No database change.
 - **Why:** the team wanted FTC-style practice matches on the practice-room TV with a tablet for scoring, and rules any
   member can update each season without code.
 - **Permissions:** new `driver-practice.edit_rules` (default: everyone). Scoring uses the existing `driver-practice.log`.
@@ -291,8 +297,9 @@ to know what to keep when combining an update with these changes.
 - **What:** a star beside every tab (and People, Links) in the side menu adds it to your **Favorites**: a Home card of
   big tiles and, unless turned off, a Favorites section at the top of the menu. Until someone picks their own, they get
   the team's defaults: Chat, Driver Practice, Code Hub, Scouting, Attendance (`DEFAULT_FAVORITES`; turned-off tabs are
-  skipped). **Recently used** lists the tabs opened lately on that device. **Season stats** shows the team's record,
-  best rank, best OPR, world OPR rank, events and awards from FTCScout. Each card has its own settings (favorites and
+  skipped). **Recently used** lists the tabs opened lately on that device. **Season standings** shows where the team stands
+  now: league rank (Scouting's league sync from FIRST, when Scouting is on), state and world rank (FTCScout, by OPR),
+  season record, season OPR, rank at the latest event, and awards. Each card has its own settings (favorites and
   order; how many recent tabs and whether favorites count; which team and which stats, in what order). Phones use the
   Favorites card's settings to pick favorites (no hover star).
 - **Why:** the team wanted quick access to the tabs they use most.
@@ -300,10 +307,12 @@ to know what to keep when combining an update with these changes.
   `.quick`), so they follow them across devices; recently used is kept in the browser (`localStorage`, per person).
   No database change.
 - **New files:** `dashboard/src/core/home/quick.tsx` (menu star, menu Favorites, saving, recent tracking),
-  `QuickCards.tsx` (the three cards, loaded with Home), `seasonSummary.ts` (stats math), tests
+  `QuickCards.tsx` (the three cards, loaded with Home), `seasonSummary.ts` (standings math), tests
   `tools/tests/scripts/quick-access.test.ts` and `tools/tests/e2e/home-quick-access.spec.ts`.
 - **Edits to upstream files (keep these when updating):**
   - `packages/sdk/src/types.ts`: `HomePrefs.favorites`, `HomePrefs.quick` and `QuickPrefs`.
+  - `packages/sdk/src/ftcscout.ts`: `getStateRank()` (moved here from `tabs/scouting/ui/ranks.tsx`, which now imports
+    it), so the Home card and Scouting share it.
   - `dashboard/src/core/shell/Sidebar.tsx`: imports from `../home/quick`; each tab (and People, Links) is wrapped in
     `<div className="group relative">` with `<FavoriteStar>` and a `<FavoriteMark>` after its name; `<SidebarFavorites>`
     after the Home item.

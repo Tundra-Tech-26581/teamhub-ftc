@@ -3,6 +3,7 @@ import {
   biobuzzRules,
   isEndScored,
   countdownWord,
+  countsAt,
   timedCues,
   blankRules,
   clock,
@@ -143,7 +144,7 @@ describe('clock', () => {
   it('cues follow the field: announcer, charge, countdown beeps, auto buzzer, transition voice, bells, chime, whistle, end', () => {
     // The announcer starts 5.68 s before the clock runs; the charge on the clock's start.
     expect(timedCues(p, -6000, 0)).toEqual([
-      { cue: 'announce', at: -5680 },
+      { cue: 'announce', at: -5010 },
       { cue: 'start', at: 0 },
     ]);
     // Started without the announcer: from just below 0, so only the charge.
@@ -167,13 +168,18 @@ describe('clock', () => {
   });
 
   it('announcer countdown: negative time, big words', () => {
-    const c = clock(p, { state: 'running', started_at: at(5.68), paused_at: null, paused_ms: 0 }, T0);
-    expect([c.phase, formatClock(c.leftMs), c.elapsedMs]).toEqual(['countdown', '0:30', -5680]);
-    expect([countdownWord(-5000), countdownWord(-3000), countdownWord(-1000), countdownWord(-100)]).toEqual([
+    const c = clock(p, { state: 'running', started_at: at(5.01), paused_at: null, paused_ms: 0 }, T0);
+    expect([c.phase, formatClock(c.leftMs), c.elapsedMs]).toEqual(['countdown', '0:30', -5010]);
+    // "3" at 2.0 s into the clip, "2" at 3.0, "1" at 4.0; the clock starts on "GO" (5.01 s) and shows GO! briefly.
+    expect([-5000, -3000, -2000, -1000, -100, 0, 500, 1000].map(countdownWord)).toEqual([
       null,
       '3',
+      '2',
+      '1',
       '1',
       'GO!',
+      'GO!',
+      null,
     ]);
   });
 
@@ -206,6 +212,44 @@ describe('BIOBUZZ follows the manual', () => {
         'garden@teleop': 2,
       }).total,
     ).toBe(20 + 3 + 5 + 5 + 6 + 2);
+  });
+});
+
+describe('countsAt (freezing the TV at the buzzer)', () => {
+  it('replays taps before the cutoff: counters add (clamped), toggles and picks set', () => {
+    const r: Rules = {
+      ...biobuzzRules(),
+      elements: [
+        ...biobuzzRules().elements,
+        {
+          id: 'end',
+          label: 'End',
+          kind: 'choice',
+          period: 'teleop',
+          options: [{ id: 'hi', label: 'Hi', points: 9 }],
+        },
+      ],
+    };
+    const log = [
+      [1000, 'red|tip@auto', 1],
+      [2000, 'red|tip@auto', 1],
+      [3000, 'red|tip@auto', -1],
+      [3500, 'red|park@auto', 1],
+      [4000, 'blue|minor', 1],
+      [5000, 'red|end@teleop', 'hi'],
+      [6000, 'red|cell@teleop', -5],
+      [7000, 'red|end@teleop', null],
+      [158_000, 'red|cell@teleop', 7], // counted after the buzzer
+      'junk',
+    ];
+    expect(countsAt(r, log, 158_000)).toEqual({
+      'red|tip@auto': 1,
+      'red|park@auto': 1,
+      'blue|minor': 1,
+      'red|cell@teleop': 0,
+    });
+    expect(countsAt(r, log, 6500)['red|end@teleop']).toBe('hi');
+    expect(countsAt(r, 'not a log', 1)).toEqual({});
   });
 });
 

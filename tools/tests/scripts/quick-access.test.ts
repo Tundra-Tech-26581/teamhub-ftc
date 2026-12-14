@@ -37,7 +37,7 @@ const ev = (
 });
 
 describe('season stats card (quick access)', () => {
-  it('adds up record and matches, keeps the best rank / OPR / average and lists awards', () => {
+  it('adds up the record and matches, takes standings from the latest event and lists awards', () => {
     const s = summarizeSeason(
       [
         ev('M1', '2026-11-08', {
@@ -68,9 +68,8 @@ describe('season stats card (quick access)', () => {
       new Date('2026-12-13T12:00:00'),
     );
     expect(s).toMatchObject({ played: 2, upcoming: 1, wins: 7, losses: 3, ties: 1, matches: 11 });
-    expect(s.bestRank).toEqual({ rank: 2, event: 'Meet M2' });
-    expect(s.bestOpr).toEqual({ value: 61.2, event: 'Meet M1' });
-    expect(s.bestAvg).toEqual({ value: 82.5, event: 'Meet M2' });
+    // Standings: the latest event, not the best one (M1 had the better OPR, M2 is newer).
+    expect(s.latest).toEqual({ event: 'Meet M2', rank: 2, opr: 58.4, avg: 82.5 });
     expect(s.awards).toEqual([{ label: 'Think #2', event: 'Meet M2' }]);
   });
 

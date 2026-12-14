@@ -225,6 +225,28 @@ export async function getQuickStats(number: number, season: number) {
   return d.teamByNumber?.quickStats ?? null;
 }
 
+/**
+ * The team's season OPR rank among teams in its region (state), from FTCScout, if FTCScout's API offers a region filter
+ * for quick stats and knows this region. Otherwise null (and the state rank isn't shown).
+ * Tundra Tech customization: moved here from Scouting's ranks.tsx so Home's Season standings card can use it too.
+ */
+export async function getStateRank(team: number, season: number, region: string): Promise<number | null> {
+  const t = await gql<{ __type: { fields: { name: string; args: { name: string; type: { name: string | null; ofType: { name: string | null } | null } }[] }[] } | null }>(
+    `{ __type(name: "Team") { fields { name args { name type { name ofType { name } } } } } }`,
+  );
+  const arg = t.__type?.fields.find((f) => f.name === 'quickStats')?.args.find((a) => a.name === 'region');
+  const enumName = arg?.type.name ?? arg?.type.ofType?.name;
+  if (!enumName) return null;
+  const e = await gql<{ __type: { enumValues: { name: string }[] | null } | null }>(`query($n: String!) { __type(name: $n) { enumValues { name } } }`, { n: enumName });
+  const value = e.__type?.enumValues?.find((v) => v.name.toUpperCase() === region.toUpperCase())?.name;
+  if (!value) return null;
+  const d = await gql<{ teamByNumber: { quickStats: { tot: { rank: number } | null } | null } | null }>(
+    `query($n: Int!, $s: Int!) { teamByNumber(number: $n) { quickStats(season: $s, region: ${value}) { tot { rank } } } }`,
+    { n: team, s: season },
+  );
+  return d.teamByNumber?.quickStats?.tot?.rank ?? null;
+}
+
 export interface TeamSeasonSummary {
   number: number;
   name: string | null;

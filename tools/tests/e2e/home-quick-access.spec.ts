@@ -10,6 +10,8 @@ const YEARS = [2024, 2025, 2026, 2027, 2028];
 async function setup(page: Page, homePrefs: unknown = null) {
   const now = new Date().toISOString();
   await mockSupabase(page, {
+    // League rank from Scouting's league sync (FIRST's rankings).
+    rpc: { sct_league_rank: [{ rank: 3, source: 'first', at: now, region: 'USAK', league: 'AKGL' }] },
     // My profile, with saved Home settings when the test gives some (the mock's default row has none).
     tables: {
       profiles: [
@@ -48,6 +50,26 @@ async function setup(page: Page, homePrefs: unknown = null) {
   ];
   await page.route('https://api.ftcscout.org/**', async (route) => {
     const q = String(route.request().postDataJSON()?.query ?? '');
+    // State rank: FTCScout's region filter on quick stats (Team.quickStats(region: RegionOption)).
+    if (q.includes('enumValues'))
+      return route.fulfill({
+        json: { data: { __type: { enumValues: [{ name: 'All' }, { name: 'USAK' }] } } },
+      });
+    if (q.includes('fields'))
+      return route.fulfill({
+        json: {
+          data: {
+            __type: {
+              fields: [
+                {
+                  name: 'quickStats',
+                  args: [{ name: 'region', type: { name: 'RegionOption', ofType: null } }],
+                },
+              ],
+            },
+          },
+        },
+      });
     if (q.includes('__type'))
       return route.fulfill({
         json: {
@@ -61,11 +83,28 @@ async function setup(page: Page, homePrefs: unknown = null) {
           },
         },
       });
+    if (q.includes('region:'))
+      return route.fulfill({ json: { data: { teamByNumber: { quickStats: { tot: { rank: 5 } } } } } });
     if (q.includes('quickStats'))
       return route.fulfill({
         json: { data: { teamByNumber: { quickStats: { tot: { value: 61.2, rank: 412 }, count: 7360 } } } },
       });
     if (q.includes('events(season')) return route.fulfill({ json: { data: { teamByNumber: { events } } } });
+    if (q.includes('schoolName'))
+      return route.fulfill({
+        json: {
+          data: {
+            teamByNumber: {
+              number: 12345,
+              name: 'Example A',
+              schoolName: null,
+              rookieYear: 2020,
+              website: null,
+              location: { venue: null, city: 'Glennallen', state: 'AK', country: 'USA' },
+            },
+          },
+        },
+      });
     return route.fulfill({ json: { data: { teamByNumber: null } } });
   });
 }
@@ -114,10 +153,13 @@ test('Home: default favorites, recently used, season stats', async ({ page }) =>
     await expect(page.getByRole('main').getByRole('link', { name })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Recently used' })).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: /Calendar/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Season stats' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Season standings' })).toBeVisible();
+  await expect(page.getByText('3rd', { exact: true })).toBeVisible(); // league
+  await expect(page.getByText('#5', { exact: true })).toBeVisible(); // state
+  await expect(page.getByText('By OPR in AK')).toBeVisible();
+  await expect(page.getByText('#412')).toBeVisible(); // world
   await expect(page.getByText('7-3')).toBeVisible();
-  await expect(page.getByText('#412')).toBeVisible();
-  await expect(page.getByText('2nd', { exact: true })).toBeVisible();
+  await expect(page.getByText('2nd', { exact: true })).toBeVisible(); // latest event
   // The side menu lists favorites at the top too.
   await expect(page.getByRole('navigation', { name: 'Main' }).getByText('Favorites')).toBeVisible();
   await shot(page, 'home-quick');
@@ -143,7 +185,7 @@ test('saved favorites and stats choices replace the defaults', async ({ page }) 
   await expect(main.getByRole('link', { name: 'People' })).toBeVisible();
   await expect(main.getByRole('link', { name: 'Scouting' })).toHaveCount(0);
   await expect(page.getByText('Think Award 2nd place').or(page.getByText(/Think/))).toBeVisible();
-  await expect(page.getByText('Best OPR')).toBeVisible();
+  await expect(page.getByText('Season OPR')).toBeVisible();
   await expect(page.getByText('Record')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByText('Favorites')).toHaveCount(0);
 });
@@ -153,7 +195,7 @@ test('Home on a phone', async ({ page }) => {
   const errors = watchErrors(page);
   await setup(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Season stats' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Season standings' })).toBeVisible();
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(wide).toBeLessThanOrEqual(1);
   await shot(page, 'home-quick-phone');

@@ -6,8 +6,8 @@ MP3 so every browser can play them (about 0.5 MB total, downloaded only when som
 
 | File | Original | Plays |
 |---|---|---|
-| `announce-countdown.mp3` | (1) this-match-begins-in-3-2-1-go | 5.68 s before the clock starts, when Start is used with the announcer |
-| `charge.mp3` | (2) charge-start-match | when the clock starts (0.5 s before the announcer ends) |
+| `announce-countdown.mp3` | (1) this-match-begins-in-3-2-1-go | 5.01 s before the clock starts (the clock starts on "GO"), when Start is used with the announcer |
+| `charge.mp3` | (2) charge-start-match | 0.5 s before the announcer ends (0.67 s after the clock starts); right on the start without the announcer |
 | `auto-end.mp3` | (3) endauto | end of autonomous |
 | `pick-up-controllers.mp3` | (5) drivers-pick-up-controllers | 2 s into the transition, after the end-of-auto buzzer |
 | `teleop-321.mp3` | (4) 3-2-1-Driver-Period-Start | 3 s before driver-controlled starts ("1" lands 1 s before) |

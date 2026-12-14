@@ -340,34 +340,45 @@ function voice({ freq, at = 0, length, type = 'square', volume = 0.16, decay, vi
 export function playCue(cue: Cue, lateMs = 0) {
   if (!audioReady() || !audio) return;
   const late = Math.max(0, lateMs) / 1000;
-  const buf = buffers.get(cue);
-  if (buf) {
-    if (late >= buf.duration - 0.1) return;
-    const src = audio.createBufferSource();
-    const g = audio.createGain();
-    src.buffer = buf;
-    g.gain.value = GAIN[cue] ?? 1;
-    src.connect(g).connect(audio.destination);
-    src.start(audio.currentTime, late);
-    return;
-  }
-  // Tones only make sense on time; the announcer's tones are spread over its 5.7 s, so they can still join late.
   if (cue === 'announce') {
-    for (const w of ANNOUNCE.words) {
-      const t = (w.at + ANNOUNCE.leadMs) / 1000 - late;
-      if (t >= 0)
-        voice({
-          freq: w.text === 'GO!' ? 1568 : 784,
-          at: t,
-          length: w.text === 'GO!' ? 0.5 : 0.2,
-          type: 'sine',
-          volume: 0.3,
-        });
-    }
+    // The announcer and, half a second before it ends, the charge (the clock started on "GO" in between).
+    const charge = (ANNOUNCE.leadMs + ANNOUNCE.chargeMs) / 1000 - late;
+    if (buffers.has('announce')) playBuffer('announce', -late);
+    else announceTones(late);
+    if (buffers.has('start')) playBuffer('start', charge);
+    else if (charge >= 0) setTimeout(() => synth('start'), charge * 1000);
     return;
   }
+  if (buffers.has(cue)) return playBuffer(cue, -late);
   if (late > 0.4) return;
   synth(cue);
+}
+
+/** Plays a recording `at` seconds from now; a negative `at` joins it that far in (skipped if it's already over). */
+function playBuffer(cue: Cue, at: number) {
+  const buf = buffers.get(cue);
+  if (!buf || !audio || -at >= buf.duration - 0.1) return;
+  const src = audio.createBufferSource();
+  const g = audio.createGain();
+  src.buffer = buf;
+  g.gain.value = GAIN[cue] ?? 1;
+  src.connect(g).connect(audio.destination);
+  src.start(audio.currentTime + Math.max(0, at), Math.max(0, -at));
+}
+
+/** Without the recording: a beep for each of 3, 2, 1 and a high one on GO. */
+function announceTones(late: number) {
+  for (const w of [...ANNOUNCE.words, { text: 'GO!', at: 0 }]) {
+    const t = (w.at + ANNOUNCE.leadMs) / 1000 - late;
+    if (t >= 0)
+      voice({
+        freq: w.text === 'GO!' ? 1568 : 784,
+        at: t,
+        length: w.text === 'GO!' ? 0.5 : 0.2,
+        type: 'sine',
+        volume: 0.3,
+      });
+  }
 }
 
 /** The fallback tones, shaped like the field's cues (Competition Manual Table 9-1). */

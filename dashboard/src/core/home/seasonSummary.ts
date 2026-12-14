@@ -1,4 +1,4 @@
-/** Season stats math for the Home card (Tundra Tech customization). No React or network here, so it's easy to test. */
+/** Season standings math for the Home card (Tundra Tech customization). No React or network here, so it's easy to test. */
 import type { FtcAward, FtcTeamEvent } from '@teamhub/sdk';
 
 export interface SeasonSummary {
@@ -8,13 +8,12 @@ export interface SeasonSummary {
   losses: number;
   ties: number;
   matches: number;
-  bestRank: { rank: number; event: string } | null;
-  bestOpr: { value: number; event: string } | null;
-  bestAvg: { value: number; event: string } | null;
+  /** The most recent event with results: where the team stands now, not its best. */
+  latest: { event: string; rank: number | null; opr: number | null; avg: number | null } | null;
   awards: { label: string; event: string }[];
 }
 
-/** Adds up a team's season from its FTCScout events. Pure, for tests. */
+/** Adds up a team's season so far from its FTCScout events. */
 export function summarizeSeason(
   events: FtcTeamEvent[],
   awardName: (a: FtcAward) => string,
@@ -27,11 +26,10 @@ export function summarizeSeason(
     losses: 0,
     ties: 0,
     matches: 0,
-    bestRank: null,
-    bestOpr: null,
-    bestAvg: null,
+    latest: null,
     awards: [],
   };
+  let latestStart = '';
   for (const e of events) {
     const st = e.stats;
     if (!st) {
@@ -43,12 +41,15 @@ export function summarizeSeason(
     s.losses += st.losses;
     s.ties += st.ties;
     s.matches += st.qualMatchesPlayed;
-    if (st.rank != null && (!s.bestRank || st.rank < s.bestRank.rank))
-      s.bestRank = { rank: st.rank, event: e.event.name };
-    const opr = st.opr?.totalPointsNp;
-    if (opr != null && (!s.bestOpr || opr > s.bestOpr.value)) s.bestOpr = { value: opr, event: e.event.name };
-    const avg = st.avg?.totalPointsNp;
-    if (avg != null && (!s.bestAvg || avg > s.bestAvg.value)) s.bestAvg = { value: avg, event: e.event.name };
+    if (e.event.start >= latestStart) {
+      latestStart = e.event.start;
+      s.latest = {
+        event: e.event.name,
+        rank: st.rank,
+        opr: st.opr?.totalPointsNp ?? null,
+        avg: st.avg?.totalPointsNp ?? null,
+      };
+    }
     for (const a of e.awards) s.awards.push({ label: awardName(a), event: e.event.name });
   }
   return s;

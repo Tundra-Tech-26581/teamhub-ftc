@@ -183,6 +183,32 @@ export function tap(rules: Rules, counts: Counts, key: string, delta: number): n
   return Math.min(max, Math.max(0, now + delta));
 }
 
+/** One entry of a match's tap log (drv_matches.log): [ms into the match, key, change or value]. */
+export type LogEntry = [number, string, number | string | null];
+
+/**
+ * The counts as they stood `cutoffMs` into the match, replayed from the tap log: counters and fouls add their change
+ * (kept between 0 and the item's most), toggles and picks take their value. Used to freeze the TV's score at the buzzer.
+ */
+export function countsAt(rules: Rules, log: unknown, cutoffMs: number): Counts {
+  const out: Counts = {};
+  if (!Array.isArray(log)) return out;
+  for (const e of log as LogEntry[]) {
+    if (!Array.isArray(e) || typeof e[0] !== 'number' || typeof e[1] !== 'string' || e[0] >= cutoffMs)
+      continue;
+    const [, key, change] = e;
+    const id = key.split('|')[1]?.split('@')[0];
+    const el = rules.elements.find((x) => x.id === id);
+    if (!el) continue;
+    if (el.kind === 'counter' || el.kind === 'penalty') {
+      const max = el.max != null && el.max > 0 ? el.max : 999;
+      out[key] = Math.min(max, Math.max(0, num(out[key]) + num(change)));
+    } else if (change == null) delete out[key];
+    else out[key] = change;
+  }
+  return out;
+}
+
 // ── The match clock ─────────────────────────────────────────────────────────
 
 export type MatchState = 'ready' | 'running' | 'paused' | 'done' | 'saved' | 'aborted';
@@ -296,16 +322,18 @@ export function formatClock(ms: number): string {
 
 /**
  * The announcer before the start ("This match begins in 3, 2, 1, GO"): Start puts the match start this far ahead, so
- * the charge plays on the clock's first second, half a second before the announcer clip ends. The words' times
- * (ms relative to the start) also drive the big 3, 2, 1, GO on the TV. Measured from sounds/announce-countdown.mp3.
+ * the clock starts as the announcer says "GO" (5.01 s into sounds/announce-countdown.mp3). The charge follows half a
+ * second before the clip ends (`chargeMs` after the start). The words' times (ms relative to the start) drive the big
+ * 3, 2, 1 on the TV; "GO!" shows for the first `goMs` of every match.
  */
 export const ANNOUNCE = {
-  leadMs: 5680,
+  leadMs: 5010,
+  chargeMs: 670,
+  goMs: 900,
   words: [
-    { text: '3', at: -3680 },
-    { text: '2', at: -2680 },
-    { text: '1', at: -1680 },
-    { text: 'GO!', at: -670 },
+    { text: '3', at: -3010 },
+    { text: '2', at: -2010 },
+    { text: '1', at: -1010 },
   ],
 };
 /** "Drivers, pick up your controllers" waits for the end-of-auto buzzer (2 s); the "3-2-1" clip ends on the start. */
@@ -391,8 +419,9 @@ export function cuesBetween(periods: Period[], from: number, to: number): Cue[] 
   return timedCues(periods, from, to).map((c) => c.cue);
 }
 
-/** The big word on the TV during the announcer's countdown ("3", "2", "1", "GO!"), or null before the first one. */
+/** The big word on the TV: "3", "2", "1" during the announcer's countdown, "GO!" as the clock starts, else null. */
 export function countdownWord(elapsedMs: number): string | null {
+  if (elapsedMs >= 0) return elapsedMs < ANNOUNCE.goMs ? 'GO!' : null;
   let word: string | null = null;
   for (const w of ANNOUNCE.words) if (elapsedMs >= w.at) word = w.text;
   return word;
