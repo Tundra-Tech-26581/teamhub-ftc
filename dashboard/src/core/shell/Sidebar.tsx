@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink, useLocation, useNavigate } from 'react-router';
-import { Check, ChevronsUpDown, Compass, ExternalLink, Home as HomeIcon, Link2, LogOut, Maximize, MessagesSquare, Minimize, Monitor, Moon, Search, Settings, Shield, Sun, User, Users } from 'lucide-react';
+import { Check, ChevronsUpDown, Compass, ExternalLink, Home as HomeIcon, Link2, LogOut, Maximize, EyeOff, QrCode, SlidersHorizontal, MessagesSquare, Minimize, Monitor, Moon, Search, Settings, Shield, Sun, User, Users } from 'lucide-react';
 import { Avatar, Kbd, Menu, ModKey, SidebarItem, SidebarSection, TeamDot, cn, useMediaQuery, safeHref } from '@teamhub/ui';
 import { canWith, isMultiTeam, runtime, setTeamScope, useCan, useToolLink, useMe, useSession, useSignedUrls, useSupabase, useTeamScope, useAllTeamsLabel, useViewableTeams, type LoadedModule } from '@teamhub/sdk';
 import { nav } from '../../generated/nav';
@@ -11,7 +11,10 @@ import { NotificationsButton } from './Notifications';
 import { useTheme } from './theme';
 import { openTour } from './tourState';
 // Tundra Tech customization (quick access): favorites. See dashboard/src/core/home/quick.tsx.
-import { FavoriteMark, FavoriteStar, SidebarFavorites } from '../home/quick';
+import { FavoriteMark, FavoriteStar, SidebarFavorites, menuHiddenOf } from '../home/quick';
+const MenuDialog = lazy(() => import('../home/MenuDialog'));
+// Tundra Tech customization: printable QR sign for the open page (stations in the shop).
+const PageQr = lazy(() => import('./PageQr'));
 // Tundra Tech customization: full screen where TeamHub can't be installed as an app (Fire tablets).
 import { canFullscreen, setAutoFullscreen, toggleFullscreen, useFullscreenState } from './fullscreen';
 
@@ -53,6 +56,10 @@ export function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSe
   const canApprove = useCan('people.approve_members');
   const chat = useToolLink('team_chat');
   const pendingCount = usePendingCount(canApprove);
+  // Tundra Tech customization (quick access): tabs this person hid from their menu go in a closed "Hidden" fold.
+  const hidden = new Set(menuHiddenOf(me));
+  const hiddenMods = nav.flatMap((s) => s.items).filter((id) => hidden.has(id)).map((id) => byId.get(id)).filter((m): m is LoadedModule => !!m);
+  const [editMenu, setEditMenu] = useState(false);
 
   return (
     <nav aria-label="Main" className="flex h-full min-h-0 flex-col">
@@ -77,10 +84,10 @@ export function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSe
           <SidebarItem as={NavLink} to="/" end icon={<HomeIcon />} label="Home" active={loc.pathname === '/'} onClick={onNavigate} />
         </SidebarSection>
         <SidebarFavorites onNavigate={onNavigate} />
-        {nav.map((section) => (
+        {nav.filter((section) => section.items.some((id) => byId.has(id) && !hidden.has(id))).map((section) => (
           <SidebarSection key={section.category} title={CATEGORY_LABEL[section.category]}>
             {section.items.map((id) => {
-              const m = byId.get(id);
+              const m = hidden.has(id) ? undefined : byId.get(id);
               return m ? <ModuleItem key={id} m={m} onNavigate={onNavigate} /> : null;
             })}
           </SidebarSection>
@@ -96,6 +103,21 @@ export function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSe
           </div>
           {me?.isAdmin && <SidebarItem as={NavLink} to="/admin" icon={<Shield />} label="Admin" dot={!!update} title={update ? `TeamHub ${update.version} is available` : undefined} active={loc.pathname.startsWith('/admin')} onClick={onNavigate} />}
         </SidebarSection>
+        {hiddenMods.length > 0 && (
+          <SidebarSection title={`Hidden (${hiddenMods.length})`} defaultOpen={false}>
+            {hiddenMods.map((m) => (
+              <ModuleItem key={m.manifest.id} m={m} onNavigate={onNavigate} />
+            ))}
+          </SidebarSection>
+        )}
+        <div className="px-2 pt-1">
+          <SidebarItem icon={hiddenMods.length ? <EyeOff /> : <SlidersHorizontal />} label="Customize menu" onClick={() => setEditMenu(true)} />
+        </div>
+        {editMenu && (
+          <Suspense fallback={null}>
+            <MenuDialog onClose={() => setEditMenu(false)} />
+          </Suspense>
+        )}
       </div>
       <div className="space-y-1 border-t border-border p-2">
         {chat && (
@@ -178,7 +200,9 @@ function UserMenu() {
   const avatar = me.profile.avatar_path ? pic.data?.get(me.profile.avatar_path) : null;
   const { pref, setPref } = useTheme();
   const fs = useFullscreenState();
+  const [sign, setSign] = useState(false);
   return (
+    <>
     <Menu
       align="start"
       trigger={
@@ -196,10 +220,17 @@ function UserMenu() {
         { label: 'System', icon: pref === 'system' ? <Check /> : <Monitor />, onSelect: () => setPref('system') },
         canFullscreen() && { label: fs.full ? 'Leave full screen' : 'Full screen', icon: fs.full ? <Minimize /> : <Maximize />, onSelect: toggleFullscreen, separatorBefore: true },
         canFullscreen() && { label: 'Always full screen on this device', hint: 'Hides the browser bar after your first tap', icon: fs.auto ? <Check /> : <span />, onSelect: () => setAutoFullscreen(!fs.auto) },
+        { label: 'QR sign for this page', hint: 'Print it for a station in the shop', icon: <QrCode />, onSelect: () => setSign(true), separatorBefore: true },
         { label: 'Sign out', icon: <LogOut />, onSelect: signOut, separatorBefore: true },
       ]}
       footer={`TeamHub ${runtime().config.version}`}
     />
+    {sign && (
+      <Suspense fallback={null}>
+        <PageQr onClose={() => setSign(false)} />
+      </Suspense>
+    )}
+    </>
   );
 }
 

@@ -101,6 +101,18 @@ export function useToggleFavorite() {
   };
 }
 
+/** Tabs this person hid from their side menu. They stay in Search, Favorites and the "Hidden" fold. */
+export const menuHiddenOf = (me: Me | null): string[] => me?.profile.home_prefs?.menuHidden ?? [];
+
+export function useSetMenuHidden() {
+  const save = useSaveHomePrefs();
+  return (id: string, hidden: boolean) =>
+    save((p) => {
+      const now = (p.menuHidden ?? []).filter((x) => x !== id);
+      return { ...p, menuHidden: hidden ? [...now, id] : now };
+    });
+}
+
 // ── Recently used pages (this device) ───────────────────────────────────────
 
 export interface RecentVisit {

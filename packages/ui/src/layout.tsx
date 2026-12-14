@@ -52,8 +52,8 @@ export function AppShell({
   );
 }
 
-export function SidebarSection({ title, children, collapsible = true }: { title?: string; children: ReactNode; collapsible?: boolean }) {
-  const [open, setOpen] = useState(true);
+export function SidebarSection({ title, children, collapsible = true, defaultOpen = true }: { title?: string; children: ReactNode; collapsible?: boolean; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="py-1">
       {title && (

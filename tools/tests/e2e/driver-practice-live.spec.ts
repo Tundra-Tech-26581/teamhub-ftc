@@ -16,6 +16,7 @@ async function setup(
   startedSecondsAgo: number,
   state = 'running',
   updatedSecondsAgo = 0,
+  extra: Record<string, unknown[]> = {},
 ) {
   const r = biobuzzRules();
   const now = Date.now();
@@ -79,6 +80,7 @@ async function setup(
       ],
       drv_runs: [],
       drv_fields: [{ id: 1, fields: [] }],
+      ...extra,
     },
     rpc: { drv_now: new Date(now).toISOString() },
   });
@@ -270,6 +272,12 @@ test('TV display: GO! as the clock starts', async ({ page }) => {
 
 test('TV display: goes back to waiting once the saved final score is old', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'teamhub:drv:display',
+      JSON.stringify({ hold: false, finalMinutes: 5, board: false }),
+    ),
+  );
   await setup(page, true, 900, 'saved', 600); // saved 10 minutes ago (default: show it for 5)
   await page.goto('/driver-practice/display');
   await expect(page.getByText('Waiting for a practice match')).toBeVisible();
@@ -281,6 +289,158 @@ test('TV display: a match nobody finished is dropped after a while', async ({ pa
   await page.setViewportSize({ width: 1920, height: 1080 });
   await setup(page, false, 3600, 'running', 1800); // clock ran out an hour ago, never saved
   await page.goto('/driver-practice/display');
+  await expect(page.getByText('Scan to score a practice match')).toBeVisible();
+});
+
+// Tundra Tech customization: the team board between matches (Board.tsx).
+const day = (n: number) => new Date(Date.now() + n * 86_400_000);
+const BOARD_DATA = {
+  cal_events: [
+    {
+      id: 'c1',
+      team_id: null,
+      title: 'League Meet 3',
+      kind: 'competition',
+      starts_at: day(12).toISOString(),
+      ends_at: null,
+      all_day: true,
+      location: null,
+      notes: null,
+      recurrence: null,
+      event_code: null,
+      created_by: ME,
+      created_at: day(-20).toISOString(),
+    },
+    {
+      id: 'c2',
+      team_id: null,
+      title: 'Build practice',
+      kind: 'practice',
+      starts_at: day(1).toISOString(),
+      ends_at: null,
+      all_day: false,
+      location: 'Room 112',
+      notes: null,
+      recurrence: null,
+      event_code: null,
+      created_by: ME,
+      created_at: day(-20).toISOString(),
+    },
+  ],
+  cal_exceptions: [],
+  task_items: [
+    {
+      id: 1,
+      team_id: null,
+      title: 'Rebuild the intake roller',
+      status: 'doing',
+      assignee: [],
+      due: day(2).toISOString().slice(0, 10),
+      priority: 2,
+      sort: 0,
+      created_by: ME,
+      created_at: day(-3).toISOString(),
+      done_at: null,
+    },
+    {
+      id: 2,
+      team_id: null,
+      title: 'Engineering portfolio draft',
+      status: 'todo',
+      assignee: [],
+      due: day(-1).toISOString().slice(0, 10),
+      priority: 2,
+      sort: 1,
+      created_by: ME,
+      created_at: day(-3).toISOString(),
+      done_at: null,
+    },
+  ],
+  rep_issues: [
+    {
+      id: 'r1',
+      team_id: null,
+      title: 'Left lift string frayed',
+      subsystem_text: 'Lift',
+      severity: 3,
+      status: 'open',
+      happened_at: day(-1).toISOString(),
+    },
+    {
+      id: 'r2',
+      team_id: null,
+      title: 'Loose wheel hub',
+      subsystem_text: 'Drivetrain',
+      severity: 1,
+      status: 'open',
+      happened_at: day(-2).toISOString(),
+    },
+  ],
+  ann_posts: [
+    {
+      id: 'a1',
+      team_id: null,
+      title: 'Robot ships Friday',
+      body: 'Everything on the cart by **4 pm**.',
+      pinned: true,
+      require_ack: false,
+      created_by: ME,
+      created_at: day(-1).toISOString(),
+      edited_at: null,
+      image_path: null,
+    },
+  ],
+  ann_acks: [],
+  drv_runs: [
+    { id: 'x1', team_id: null, date: day(-1).toISOString().slice(0, 10), score: 88, kind: 'full' },
+    { id: 'x2', team_id: null, date: day(-2).toISOString().slice(0, 10), score: 64, kind: 'full' },
+  ],
+};
+
+for (const [name, size] of [
+  ['tv', { width: 1920, height: 1080 }],
+  ['fire-hd10-landscape', { width: 1280, height: 800 }],
+] as const) {
+  test(`TV board between matches on a ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const errors = watchErrors(page);
+    await setup(page, true, 900, 'saved', 600, BOARD_DATA);
+    await page.goto('/driver-practice/display');
+    await expect(page.getByText('12 days')).toBeVisible();
+    await expect(page.getByText('League Meet 3').first()).toBeVisible();
+    await expect(page.getByText(/Last match: 26581 Tundra Tech 43 – 50 32062 Circat Breakers/)).toBeVisible();
+    const board = page.locator('[data-board]');
+    await expect(board.getByText('Left lift string frayed')).toBeVisible();
+    await expect(
+      board.locator('[data-board-card="board:tasks"]').getByText('Rebuild the intake roller'),
+    ).toBeVisible();
+    await expect(board.getByText('Robot ships Friday')).toBeVisible();
+    await expect(board.locator('[data-board-card="board:practice"]').getByText('88')).toBeVisible();
+    await noOverflow(page);
+    await shot(page, `board-${name}`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('TV board: pick which cards show', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page, false, 900, 'saved', 600, BOARD_DATA);
+  await page.goto('/driver-practice/display');
+  const board = page.locator('[data-board]');
+  await expect(board.getByText('Left lift string frayed')).toBeVisible();
+  await page.getByRole('button', { name: 'Display settings' }).click();
+  await page.getByRole('menuitem', { name: 'Choose board cards…' }).click();
+  await page.locator('[data-card-row="board:repairs"]').getByText('Open repairs').click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(board.getByText('Left lift string frayed')).toHaveCount(0);
+  await expect(
+    board.locator('[data-board-card="board:tasks"]').getByText('Rebuild the intake roller'),
+  ).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('teamhub:drv:display') ?? '{}'));
+  expect(saved.cards).not.toContain('board:repairs');
+  // Turning the board off brings back the plain waiting screen.
+  await page.getByRole('button', { name: 'Display settings' }).click();
+  await page.getByRole('menuitem', { name: /Show the team board between matches/ }).click();
   await expect(page.getByText('Waiting for a practice match')).toBeVisible();
 });
 

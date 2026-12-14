@@ -14,6 +14,8 @@ export * from './calendar';
 export * from './kanban';
 export * from './files';
 export * from './qr';
+// Tundra Tech customization: printable QR labels and signs.
+export * from './qrLabels';
 export * from './hints';
 export * from './command';
 export * from './formbuilder';

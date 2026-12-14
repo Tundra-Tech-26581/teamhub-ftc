@@ -35,8 +35,8 @@ export default function CustomizeDialog({
   const save = async (reset = false) => {
     setBusy(true);
     // Tundra Tech customization (quick access): keep favorites and card settings; Reset only resets the layout.
-    const { favorites, quick } = me.profile.home_prefs ?? {};
-    const keep = favorites || quick ? { favorites, quick } : null;
+    const { favorites, quick, menuHidden } = me.profile.home_prefs ?? {};
+    const keep = favorites || quick || menuHidden ? { favorites, quick, menuHidden } : null;
     const { error } = await sb.from('profiles').update({ home_prefs: reset ? keep : { ...keep, order: list, hidden: [...off] } }).eq('id', me.id);
     setBusy(false);
     if (error) return toast.error(friendlyError(error));

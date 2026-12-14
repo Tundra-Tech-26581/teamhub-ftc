@@ -44,6 +44,8 @@ export interface HomePrefs {
   favorites?: string[];
   /** Tundra Tech customization (quick access): this person's settings for the Favorites, Recent and Season stats cards. */
   quick?: QuickPrefs;
+  /** Tundra Tech customization (quick access): tabs this person hid from their side menu (still under "Hidden"). */
+  menuHidden?: string[];
 }
 /** Tundra Tech customization (quick access, dashboard/src/core/home/quick*.tsx). Every field is optional. */
 export interface QuickPrefs {

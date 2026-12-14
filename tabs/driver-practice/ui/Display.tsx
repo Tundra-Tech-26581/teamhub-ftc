@@ -1,8 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Maximize, Minimize, Settings2, Trophy, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  Check,
+  LayoutDashboard,
+  Maximize,
+  Minimize,
+  Settings2,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { IconButton, Menu, QRCode, cn } from '@teamhub/ui';
+import { BOARD_DEFAULT, Board } from './Board';
+import { BoardCardsDialog } from './BoardCards';
 import { runtime, useRealtime, useSupabase, useTeamScope } from '@teamhub/sdk';
 import {
   clock,
@@ -93,6 +105,10 @@ interface DisplayPrefs {
   hold: boolean;
   /** Minutes to keep showing a saved final score before going back to the waiting screen; 0 = until the next match. */
   finalMinutes: number;
+  /** Between matches, show the team board (clock, schedule, tasks, repairs…) instead of the waiting screen. */
+  board: boolean;
+  /** The board's cards, in order; null = BOARD_DEFAULT. */
+  cards: string[] | null;
 }
 const PREFS_KEY = 'teamhub:drv:display';
 function readPrefs(): DisplayPrefs {
@@ -100,10 +116,12 @@ function readPrefs(): DisplayPrefs {
     return {
       hold: false,
       finalMinutes: 5,
+      board: true,
+      cards: null,
       ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<DisplayPrefs>),
     };
   } catch {
-    return { hold: false, finalMinutes: 5 };
+    return { hold: false, finalMinutes: 5, board: true, cards: null };
   }
 }
 
@@ -161,6 +179,7 @@ export function Display() {
   const [sound, setSound] = useState(audioReady());
   const [full, setFull] = useState(!!document.fullscreenElement);
   const [idle, setIdle] = useState(false);
+  const [picking, setPicking] = useState(false);
   useWakeLock(true);
   useCueSounds(rules?.periods ?? [], m, now, sound);
   useEffect(() => {
@@ -285,6 +304,18 @@ export function Display() {
           }
           items={[
             {
+              label: 'Show the team board between matches',
+              hint: 'Clock, schedule, tasks, repairs and more',
+              icon: prefs.board ? <Check /> : <span />,
+              onSelect: () => setPrefs({ ...prefs, board: !prefs.board }),
+            },
+            prefs.board && {
+              label: 'Choose board cards…',
+              icon: <LayoutDashboard />,
+              onSelect: () => setPicking(true),
+            },
+            {
+              separatorBefore: true,
               label: 'Hold the score after the buzzer',
               hint: 'Until the scorer saves the final score',
               icon: prefs.hold ? <Check /> : <span />,
@@ -334,7 +365,23 @@ export function Display() {
         </IconButton>
       </div>
 
-      {!m || !view || !scores || !rules ? (
+      {(!m || !view || !scores || !rules) && prefs.board ? (
+        <Board
+          teamId={scope}
+          cards={prefs.cards ?? BOARD_DEFAULT}
+          liveUrl={liveUrl}
+          lastMatch={
+            lastSaved && (
+              <p className="w-fit rounded-full bg-white/10 px-5 py-1.5 text-[min(1.7vw,2.6vh)] text-white/75">
+                Last match:{' '}
+                {lastSaved.m.two_alliances
+                  ? `${allianceLabel(lastSaved.m, 'red')} ${lastSaved.s.red.total} – ${lastSaved.s.blue.total} ${allianceLabel(lastSaved.m, 'blue')}`
+                  : `${allianceLabel(lastSaved.m, lastSaved.m.our_alliance)} ${lastSaved.s.red.total} points`}
+              </p>
+            )
+          }
+        />
+      ) : !m || !view || !scores || !rules ? (
         <div className="relative flex flex-1 flex-col items-center justify-center gap-7 p-6 text-center">
           <div className="relative grid place-items-center">
             <span className="dp-ring absolute size-56 rounded-full border border-white/20" />
@@ -451,6 +498,13 @@ export function Display() {
             )}
           </div>
         </div>
+      )}
+      {picking && (
+        <BoardCardsDialog
+          cards={prefs.cards ?? BOARD_DEFAULT}
+          onSave={(cards) => setPrefs({ ...prefs, cards })}
+          onClose={() => setPicking(false)}
+        />
       )}
       {sound && !audioReady() && (
         <button

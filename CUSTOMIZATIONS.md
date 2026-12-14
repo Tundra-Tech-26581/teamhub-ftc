@@ -363,3 +363,59 @@ to know what to keep when combining an update with these changes.
   `dashboard/public/.well-known/assetlinks.json` (the key's fingerprint, so Chrome trusts the app; Vite copies it into
   the site). No upstream TeamHub files are changed.
 - **Undo:** delete `android/` and `dashboard/public/.well-known/assetlinks.json`; uninstall the app from devices.
+
+## Side menu per person (core), added December 2026
+
+- **What:** **Customize menu** at the bottom of the side menu: each person turns tabs on or off in their own menu and
+  stars favorites (the hover star doesn't show on touch screens, so this is how phones and the Fire do it). "Only
+  favorites" hides everything else in one tap. Hidden tabs stay on for the team: they're in Search and in a closed
+  **Hidden (n)** fold at the bottom of the menu. Saved in `profiles.home_prefs.menuHidden`, so it follows the person.
+- **Why:** with about 29 tabs the menu looked like a lot to learn; most people use a handful.
+- **New files:** `dashboard/src/core/home/MenuDialog.tsx`, tests in `tools/tests/e2e/menu-and-qr.spec.ts`.
+- **Edits to upstream files (keep these when updating):**
+  - `packages/sdk/src/types.ts`: `HomePrefs.menuHidden`.
+  - `packages/ui/src/layout.tsx`: `SidebarSection` takes `defaultOpen`.
+  - `dashboard/src/core/shell/Sidebar.tsx`: `menuHiddenOf` import, `MenuDialog` lazy import, `EyeOff` /
+    `SlidersHorizontal` icons; in `Sidebar`, hidden tabs skipped in the sections (and empty sections dropped), the
+    Hidden fold and the Customize menu item after Program.
+  - `dashboard/src/core/home/CustomizeDialog.tsx`: Reset keeps `menuHidden` too.
+  - `dashboard/src/core/home/quick.tsx` (ours): `menuHiddenOf`, `useSetMenuHidden`.
+- **Undo:** remove those lines and the new file; the saved `menuHidden` values are then ignored.
+
+## Team board on the practice TV (`tabs/driver-practice/`), added December 2026
+
+- **What:** between matches, Driver Practice's TV display (`/driver-practice/display`) shows a team board instead of
+  the plain waiting screen: a big clock and date, days to the next competition (from the Calendar), the last match's
+  score, a QR code to start scoring, and a column of cards that scrolls slowly when it doesn't fit. Cards: this week's
+  practice (runs, best, average), tasks in progress or due within a week, open repairs, pinned announcements, plus any
+  tab's Home card (Up next, Next event, Next match, Batteries to charge, Low stock, …). Cards with nothing to show stay
+  hidden, and cards of turned-off tabs never show. A practice match still takes over the screen by itself.
+- **Settings (gear on the TV, saved on that screen):** "Show the team board between matches" (on by default) and
+  "Choose board cards…" (pick and order them).
+- **New files:** `tabs/driver-practice/ui/Board.tsx`, `tabs/driver-practice/ui/BoardCards.tsx`; tests added to
+  `tools/tests/e2e/driver-practice-live.spec.ts`.
+- **Changed (ours):** `tabs/driver-practice/ui/Display.tsx` (prefs `board`, `cards`; menu items; the board in place of
+  the waiting screen).
+- **Undo:** delete the two files and their lines in `Display.tsx`, or just turn the board off on the TV.
+
+## QR labels and signs (core, `tabs/inventory/`, `tabs/repairs/`), added December 2026
+
+- **What:** printable QR codes that tie physical things to TeamHub (Battery Tracker already had its own):
+  - **Parts Inventory > QR labels:** bin labels (`/inventory?bin=A1` lists what's in that bin) and part labels
+    (`/inventory?part=<id>` opens the part with big **Take** / **Return** buttons). Part labels print the parts in the
+    list as filtered.
+  - **Repair & Issue Log > QR labels:** "Something broke?" plus one label per subsystem; each opens a new report with
+    the subsystem filled in (`/repairs?new=1&subsystem=Intake`).
+  - **Account menu > QR sign for this page:** a full-page sign for whatever page is open, with editable text, for
+    stations: attendance check-in by the door, Battery Tracker by the chargers, the scorer by the field.
+- **New files:** `packages/ui/src/qrLabels.tsx` (`QrLabelsDialog`, `printQrLabels`, `siteUrl`),
+  `tabs/inventory/ui/Scan.tsx`, `tabs/repairs/ui/Labels.tsx`, `dashboard/src/core/shell/PageQr.tsx`; tests in
+  `tools/tests/e2e/menu-and-qr.spec.ts`.
+- **Edits to upstream files (keep these when updating):**
+  - `packages/ui/src/index.ts`: exports `./qrLabels`.
+  - `tabs/inventory/ui/Routes.tsx`: `useSearchParams`, `QrCode` icon, `./Scan` import; `bin`/`part` params, the bin
+    filter, the QR labels button, `BinBanner`, `InventoryLabels` and `ScannedPart`.
+  - `tabs/repairs/ui/Routes.tsx`: `QrCode` icon, `./Labels` import, the QR labels button, `RepairLabels`, and
+    `IssueDialog`'s `draftSubsystem` (from `?subsystem=`).
+  - `dashboard/src/core/shell/Sidebar.tsx`: `PageQr` lazy import, `QrCode` icon, the menu item and dialog in `UserMenu`.
+- **Undo:** remove those lines and the new files. Printed labels then open the tab without the highlight.

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Boxes, Download, ExternalLink, Minus, Pencil, Plus, ShoppingCart, Upload as UploadIcon } from 'lucide-react';
+import { Boxes, Download, QrCode, ExternalLink, Minus, Pencil, Plus, ShoppingCart, Upload as UploadIcon } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -27,6 +27,8 @@ import {
 } from '@teamhub/ui';
 import { ScopeVisibility, canWith, friendlyError, isModuleEnabled, ModuleHeader, ModulePurpose, TeamScopePicker, useCan, useMe, useModuleSettings, useSupabase, useTeamScope } from '@teamhub/sdk';
 import { type Part, useParts, isLow } from './data';
+// Tundra Tech customization: QR labels for bins and parts.
+import { BinBanner, InventoryLabels, ScannedPart } from './Scan';
 export * from './data';
 
 const BATTERY = /batter/i;
@@ -46,11 +48,25 @@ export default function InventoryRoutes() {
   const [editing, setEditing] = useState<Part | 'new' | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const hideBatteries = isModuleEnabled('batteries');
+  // Tundra Tech customization: a scanned label opens ?bin=<bin> or ?part=<id> (Scan.tsx).
+  const [params, setParams] = useSearchParams();
+  const bin = params.get('bin');
+  const scanned = params.get('part');
+  const [labels, setLabels] = useState(false);
+  const clearParam = (k: string) =>
+    setParams(
+      (p) => {
+        p.delete(k);
+        return p;
+      },
+      { replace: true },
+    );
   const list = (parts.data ?? []).filter(
     (p) =>
       (!scope || !p.team_id || p.team_id === scope) &&
       (!hideBatteries || !BATTERY.test(p.category ?? '')) &&
       (!cat || p.category === cat) &&
+      (!bin || p.location?.trim() === bin) &&
       (!low || isLow(p)) &&
       (!q || matches(`${p.name} ${p.sku ?? ''} ${p.location ?? ''} ${p.vendor ?? ''}`, q)),
   );
@@ -69,6 +85,9 @@ export default function InventoryRoutes() {
         moduleId="inventory"
         actions={
           <>
+            <Button size="sm" variant="ghost" icon={<QrCode className="size-4" />} onClick={() => setLabels(true)}>
+              QR labels
+            </Button>
             <Button size="sm" variant="ghost" icon={<Download className="size-4" />} onClick={() => downloadText(toCsv([['name', 'sku', 'vendor', 'url', 'location', 'qty', 'low_at', 'category', 'notes'], ...list.map((p) => [p.name, p.sku, p.vendor, p.url, p.location, p.qty, p.low_at, p.category, p.notes])]), 'inventory.csv', 'text/csv')}>
               CSV
             </Button>
@@ -121,6 +140,7 @@ export default function InventoryRoutes() {
         </Select>
         <Switch checked={low} onChange={setLow} label={<span className="text-[12.5px] font-normal">Low stock only</span>} />
       </Toolbar>
+      {bin && <BinBanner bin={bin} count={list.length} onClear={() => clearParam('bin')} />}
       <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
         {parts.isLoading ? (
           <Spinner />
@@ -192,6 +212,10 @@ export default function InventoryRoutes() {
           />
         )}
       </div>
+      {labels && <InventoryLabels parts={list} onClose={() => setLabels(false)} />}
+      {scanned && parts.data && (
+        <ScannedPart part={parts.data.find((p) => p.id === scanned) ?? null} onAdjust={adjust} onRequestMore={requestMore} onClose={() => clearParam('part')} />
+      )}
       {editing && <PartDialog part={editing === 'new' ? null : editing} categories={cats} perTeam={settings.perTeam} onClose={() => setEditing(null)} />}
     </div>
   );

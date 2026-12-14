@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, SquarePlus, Trash2, Wrench } from 'lucide-react';
+import { Check, QrCode, SquarePlus, Trash2, Wrench } from 'lucide-react';
+// Tundra Tech customization: "Something broke?" QR labels.
+import { RepairLabels } from './Labels';
 import {
   Badge,
   Button,
@@ -78,6 +80,7 @@ export default function RepairsRoutes() {
   const canReport = useCan('repairs.report');
   const [creating, setCreating, params] = useNewParam();
   const [selected, setSelected] = useSelectedParam();
+  const [labels, setLabels] = useState(false);
   useCreateShortcut(() => setCreating(true), canReport);
   const list = (issues.data ?? []).filter((i) => !scope || !i.team_id || i.team_id === scope);
   const current = list.find((i) => i.id === selected) ?? null;
@@ -91,7 +94,15 @@ export default function RepairsRoutes() {
   );
   return (
     <div className="flex h-full flex-col">
-      <ModuleHeader moduleId="repairs" actions={canReport && <ModuleNewMenu moduleId="repairs" label="Report a breakage" onNew={() => setCreating(true)} />} />
+      <ModuleHeader moduleId="repairs" actions={
+          <>
+            <Button size="sm" variant="ghost" icon={<QrCode className="size-4" />} onClick={() => setLabels(true)}>
+              QR labels
+            </Button>
+            {canReport && <ModuleNewMenu moduleId="repairs" label="Report a breakage" onNew={() => setCreating(true)} />}
+          </>
+        }
+      />
       <div className="min-h-0 flex-1 relative overflow-y-auto">
         {issues.isLoading ? (
           <Spinner className="m-8" />
@@ -115,13 +126,14 @@ export default function RepairsRoutes() {
           />
         )}
       </div>
-      {creating && <IssueDialog onClose={() => setCreating(false)} draftTitle={params.get('title') ?? ''} />}
+      {creating && <IssueDialog onClose={() => setCreating(false)} draftTitle={params.get('title') ?? ''} draftSubsystem={params.get('subsystem') ?? ''} />}
+      {labels && <RepairLabels known={[...new Set(list.map((i) => i.subsystem_text).filter(Boolean) as string[])]} onClose={() => setLabels(false)} />}
       {current && <IssueSheet issue={current} onClose={() => setSelected(null)} />}
     </div>
   );
 }
 
-function IssueDialog({ issue, onClose, draftTitle = '' }: { issue?: Issue; onClose: () => void; draftTitle?: string }) {
+function IssueDialog({ issue, onClose, draftTitle = '', draftSubsystem = '' }: { issue?: Issue; onClose: () => void; draftTitle?: string; draftSubsystem?: string }) {
   const sb = useSupabase();
   const me = useMe();
   const qc = useQueryClient();
@@ -129,7 +141,7 @@ function IssueDialog({ issue, onClose, draftTitle = '' }: { issue?: Issue; onClo
   const subs = [...new Set((qc.getQueryData<Issue[]>(['repairs', 'list']) ?? []).map((i) => i.subsystem_text).filter(Boolean) as string[])];
   const [v, setV] = useState({
     title: issue?.title ?? draftTitle,
-    subsystem_text: issue?.subsystem_text ?? '',
+    subsystem_text: issue?.subsystem_text ?? draftSubsystem,
     severity: issue?.severity ?? 2,
     happened_at: toDateTimeInput(issue ? new Date(issue.happened_at) : new Date()),
     event_label: issue?.event_label ?? '',
