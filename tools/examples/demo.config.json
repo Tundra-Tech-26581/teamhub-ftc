@@ -26,6 +26,8 @@
   },
   "season": "2026–27",
   "modules": {
+    "chat": { "state": "active", "settings": {} },
+    "push": { "state": "active", "settings": {} },
     "calendar": {
       "state": "active",
       "settings": {}

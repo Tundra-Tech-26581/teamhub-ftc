@@ -374,6 +374,15 @@ to know what to keep when combining an update with these changes.
   (`recent.ts`) load on first use. Our side-menu additions still add about 2.6 KB to what every page loads, so the
   core budget in `tools/scripts/check-bundle.ts` is 184 KB (was 181), with the reason written there. Every tab alone,
   all tabs and random mixes pass (`npm run ci:matrix`).
+- **Chat and Push in the tests:** both tabs are now in `tools/examples/demo.config.json` (two lines), so the browser
+  tests and the "all tabs on" database tests cover them. That found and fixed:
+  - Chat's message formatting (`ui/format`) and Push's settings panel loaded on every page; they now load when used.
+  - Their `policies.sql` referred to tables from their newest migration (Chat's voice tables, Push's `push_prefs`),
+    so a database one version behind couldn't be updated. Those lines are now guarded with `to_regclass`, like Driver
+    Practice's. Same rules on an up-to-date database; nothing to run.
+  - `chat_viewing` and `push_vapid` are reached only through database functions; they're now on the "definer-only"
+    list in `tools/tests/db/grants.test.ts` (an upstream test file).
+  - `tools/tests/e2e/lazy-tab-parts.spec.ts` checks Push's settings and Chat's search results still show.
 - **Who can see it:** the scoring rules editor says who sees and changes the rules.
 - **Changelog:** our features are listed under Unreleased in `docs/CHANGELOG.md`.
 
