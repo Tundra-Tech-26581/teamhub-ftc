@@ -532,3 +532,15 @@ to know what to keep when combining an update with these changes.
   `RequestDialog`'s `requests` and `onOpen` (passed where it's opened for a new request), `picked`, the suggestions
   under Item and the Link box's `onChange`.
 - **Undo:** remove those lines and the new files. No database changes.
+
+## Setup wizard: Update records new integrations that add no tables (`packages/generator/`, `setup-wizard/`), added December 2026
+
+- **What:** the plan now lists tabs and integrations the database has no record of yet, even with no migrations
+  (`summary.registers`). "Update > Already updated the code another way? > Check the database" offers to update when
+  there are any ("calendar+driver-practice: turn on (no table changes)"), and the update records them.
+- **Why:** the site checks `teamhub_modules` and showed "Database update available (calendar+driver-practice)", while
+  the wizard said the database was up to date, because it only looked for migrations to run. Edit > Apply worked
+  around it. Upstream bug: worth reporting.
+- **Changed (upstream files, keep when updating):** `packages/generator/src/sql.ts` (`PlanSummary.registers`, filled in
+  steps 4 and 5, and a line in `describePlan`), `setup-wizard/src/home/Update.tsx` (`DatabaseOnly` lists them),
+  `setup-wizard/server/provision.ts` (the log line). Test in `packages/generator/src/generator.test.ts`.

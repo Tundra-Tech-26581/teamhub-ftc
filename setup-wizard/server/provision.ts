@@ -86,7 +86,9 @@ export async function applyConfig(
     { id: 'check', label: 'Check that your website can reach the database' },
   ]);
 
-  const migrated = plan.summary.migrations.map((x) => `${x.id} v${x.from} to v${x.to}`).join(', ') || 'no table changes, rules refreshed';
+  const migrated =
+    [...plan.summary.migrations.map((x) => `${x.id} v${x.from} to v${x.to}`), ...plan.summary.registers.map((id) => `${id} turned on`)].join(', ') ||
+    'no table changes, rules refreshed';
   await progress.step('schema', () => m.query(ref, planToSql(plan, true)), () => migrated);
   log.push({ step: 'Database updated', ok: true, detail: migrated });
 

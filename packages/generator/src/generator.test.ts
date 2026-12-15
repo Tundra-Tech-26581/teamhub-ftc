@@ -39,6 +39,22 @@ describe('generator', async () => {
     expect(again.summary.migrations).toEqual([]);
   });
 
+  // Tundra Tech customization: an integration with no migrations, new to this database, still needs recording.
+  it('lists tabs and integrations the database has no record of, even with nothing to migrate', () => {
+    const r = resolveConfig(cfg({ modules: { calendar: { state: 'active', settings: {} }, 'competition-day': { state: 'active', settings: {} } } }), catalog);
+    const ix = r.installedIntegrations.find((i) => i.manifest.id === 'competition-day+calendar');
+    expect(ix?.version).toBe(0);
+    const recorded: Record<string, { version: number; state: 'active' | 'dormant' }> = { core: { version: catalog.core.version, state: 'active' } };
+    for (const m of r.modules) recorded[m.id] = { version: m.catalog.version, state: 'active' };
+    const plan = planSql(r, { versions: recorded });
+    expect(plan.summary.migrations).toEqual([]);
+    expect(plan.summary.registers).toEqual(['competition-day+calendar']);
+    expect(describePlan(plan).join(' ')).toContain('Turn on (no table changes): competition-day+calendar');
+    // Once recorded, nothing to do.
+    const done = planSql(r, { versions: { ...recorded, 'competition-day+calendar': { version: 0, state: 'active' } } });
+    expect(done.summary.registers).toEqual([]);
+  });
+
   it('generates only enabled modules and a theme with team colors', () => {
     const r = resolveConfig(cfg(), catalog);
     const files = generateDashboardFiles(r);
