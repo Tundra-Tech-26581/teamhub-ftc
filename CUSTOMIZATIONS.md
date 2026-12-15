@@ -509,4 +509,8 @@ to know what to keep when combining an update with these changes.
   "Jump to latest" no longer counts its own smooth scrolling as you scrolling away, and sending a message always takes
   you to the bottom. Scrolled up to read older messages, you stay put and "Jump to latest" counts what's new.
 - **Why:** it scrolled only when the number of messages changed, so it sometimes stopped a bit above the newest.
+- **Opening a message from a notification or search** (`/chat?c=<channel>&m=<message>`) goes to that message: the
+  chat waits for fresh messages (the copy this device saved last time may not have it yet) and loads older pages
+  (up to 10) if it's further back, instead of stopping at the "New" line where you last read. New messages are found
+  by time, not by counting, because a busy channel keeps the same count when one arrives (the oldest drops off).
 - **Tests:** `tools/tests/e2e/chat-scroll.spec.ts` (two of its four tests fail on the old code).

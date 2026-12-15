@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -596,18 +596,41 @@ function ChannelView({
 
   // Stay at the bottom as new messages arrive, unless someone scrolled up to read older ones.
   const opened = useRef(false);
-  const prevCount = useRef(0);
+  // Tundra Tech customization (CUSTOMIZATIONS.md): new messages are found by time, not by counting. A channel with a
+  // full page of messages keeps the same count when one arrives (the oldest drops off), which used to stop the
+  // scroll and the "new messages" count.
+  const newestSeenAt = useRef<string | null>(null);
+  // The linked message (from a notification or search) we've already scrolled to. Opening the same link again counts
+  // as new (a new navigation).
+  const navKey = useLocation().key;
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    focused.current = null;
+  }, [navKey, focusId]);
+  const newest = list.at(-1);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const added = list.length - prevCount.current;
-    prevCount.current = list.length;
-    if (focusId) {
+    const since = newestSeenAt.current;
+    const added = since ? list.filter((m) => m.created_at > since).length : 0;
+    if (newest) newestSeenAt.current = newest.created_at;
+    // A linked message: go to it once it's on screen. The list may first come from what this device saved last time
+    // (without the new message), so wait for fresh messages, and load older ones if it's further back.
+    if (focusId && focused.current !== focusId) {
       const target = el.querySelector<HTMLElement>(`[data-message="${focusId}"]`);
       if (target) {
+        focused.current = focusId;
+        opened.current = true;
+        atBottom.current = false; // Don't let "stay at the latest message" pull away from it.
         target.scrollIntoView({ block: 'center' });
         return;
       }
+      if (!messages.data || messages.isFetching) return;
+      if (hasMore && limit < PAGE * 10) {
+        setLimit((n) => n + PAGE);
+        return;
+      }
+      focused.current = focusId; // Not found (deleted or too old): carry on as usual.
     }
     // First load with unread messages above the fold: start at the "New" line instead of the bottom.
     if (!opened.current && list.length) {
@@ -621,8 +644,8 @@ function ChannelView({
       }
     }
     if (atBottom.current) el.scrollTop = el.scrollHeight;
-    else if (added > 0 && added < PAGE) setMissed((n) => n + added);
-  }, [list.length, focusId]);
+    else if (added > 0) setMissed((n) => n + added);
+  }, [list.length, newest?.id, focusId, navKey, messages.isFetching]);
 
   // Tundra Tech customization (CUSTOMIZATIONS.md): while you're at the latest message, stay there whenever anything
   // changes size, not only when a message is added: pictures finishing loading, a new message's slide-in, a sent

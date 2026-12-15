@@ -43,6 +43,8 @@ How to update your dashboard: [docs/updating.md](updating.md).
 
 - Chat stays at the latest message while pictures load, messages slide in, reactions change or the keyboard opens,
   and after "Jump to latest".
+- Opening a chat notification goes to that message, even in a busy channel or when it's older than the first page,
+  instead of where you last read.
 
 ## [1.1.7] - 2026-10-30
 ### Changed
