@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
+import { continues, countNew } from './grouping';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -612,7 +613,8 @@ function ChannelView({
     const el = scroller.current;
     if (!el) return;
     const since = newestSeenAt.current;
-    const added = since ? list.filter((m) => m.created_at > since).length : 0;
+    // Counted as the chat shows them: a run of messages from one person (each Enter sends one) counts once.
+    const added = countNew(list, since);
     if (newest) newestSeenAt.current = newest.created_at;
     // A linked message: go to it once it's on screen. The list may first come from what this device saved last time
     // (without the new message), so wait for fresh messages, and load older ones if it's further back.
@@ -765,12 +767,7 @@ function ChannelView({
                 {list.map((m, i) => {
                   const prev = list[i - 1];
                   const newDay = !prev || !sameDay(new Date(prev.created_at), new Date(m.created_at));
-                  const grouped =
-                    !newDay &&
-                    !!prev &&
-                    prev.author === m.author &&
-                    !m.reply_to &&
-                    new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60_000;
+                  const grouped = !newDay && continues(prev, m);
                   return (
                     <MessageItem
                       key={m.id}
@@ -873,7 +870,7 @@ function NewLine() {
   );
 }
 
-/** Floating button shown when you've scrolled up; counts messages that arrived meanwhile. */
+/** Floating button shown when you've scrolled up; counts messages that arrived meanwhile (a run from one person once). */
 function JumpToLatest({ count, onClick }: { count: number; onClick: () => void }) {
   const ref = useEnter<HTMLButtonElement>(true, RISE_IN, 180);
   return (

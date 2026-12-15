@@ -88,6 +88,13 @@ test('Jump to latest gets there even if the list grows on the way', async ({ pag
 
 test('sending takes you to the latest message', async ({ page }) => {
   await open(page);
+  // Like a real network: the message shows (faded) while it's being saved. The mock never returns it afterwards, so
+  // without the wait it could disappear before the test looks.
+  await page.route(/\/rest\/v1\/chat_messages/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await new Promise((r) => setTimeout(r, 4000));
+    return route.fulfill({ status: 201, body: '' });
+  });
   await box(page).evaluate((el) => el.scrollTo({ top: 0 }));
   await expect(page.getByRole('button', { name: /latest/i })).toBeVisible();
   const input = page.getByRole('textbox', { name: /message/i }).last();
@@ -170,4 +177,20 @@ test('a notification for a message the chat did not have yet still goes to it', 
   const msg = page.locator('[data-message="mNew"]');
   await expect(msg).toBeInViewport({ timeout: 8000 });
   await expect(msg).toContainText('Robot ships Friday');
+});
+
+test('older messages loaded by "Show older messages" are not counted as new', async ({ page }) => {
+  // 155 messages: the first page is the newest 100, the second page only 55 more.
+  const rows = many(155);
+  await mockSupabase(page, { tables: { chat_channels: [CHANNEL], chat_messages: rows } });
+  await serveMessages(page, () => rows);
+  await page.goto('/chat?c=c1');
+  await expect(page.getByText('Message number 154:')).toBeVisible();
+  await box(page).evaluate((el) => el.scrollTo({ top: 0 }));
+  await page.getByRole('button', { name: 'Show older messages' }).click();
+  await expect(page.getByText('Message number 0:')).toBeAttached();
+  const jump = page.getByRole('button', { name: /Jump to latest|new message/ });
+  await expect(jump).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(jump).toHaveText('Jump to latest');
 });

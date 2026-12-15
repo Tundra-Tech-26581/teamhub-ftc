@@ -45,6 +45,7 @@ How to update your dashboard: [docs/updating.md](updating.md).
   and after "Jump to latest".
 - Opening a chat notification goes to that message, even in a busy channel or when it's older than the first page,
   instead of where you last read.
+- Chat's "new messages" count treats several messages in a row from one person as one, the way they're shown.
 
 ## [1.1.7] - 2026-10-30
 ### Changed

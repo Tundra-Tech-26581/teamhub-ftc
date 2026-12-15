@@ -513,4 +513,7 @@ to know what to keep when combining an update with these changes.
   chat waits for fresh messages (the copy this device saved last time may not have it yet) and loads older pages
   (up to 10) if it's further back, instead of stopping at the "New" line where you last read. New messages are found
   by time, not by counting, because a busy channel keeps the same count when one arrives (the oldest drops off).
+- **"New messages" count** counts what you see as one message: a run from one person within 5 minutes (each Enter
+  sends one, so 55 lines typed that way are 55 messages) counts once (`tabs/chat/ui/grouping.ts`, tested in
+  `grouping.test.ts`; the list uses the same rule to group messages under one name).
 - **Tests:** `tools/tests/e2e/chat-scroll.spec.ts` (two of its four tests fail on the old code).
