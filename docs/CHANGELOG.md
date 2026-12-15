@@ -35,6 +35,9 @@ How to update your dashboard: [docs/updating.md](updating.md).
   details, a drop-down of FTC suppliers, and Save and add another.
 - **Purchase Requests: quick fill.** The same common parts and pasted product links fill in the item and link, and
   requests still open are suggested first so nothing is asked for twice.
+- **Chat: read receipts and status.** "Seen by" for messages, an Online / Do not disturb / Invisible status at the
+  bottom of the menu (Do not disturb pauses phone notifications), and faces beside each tab showing who's there now.
+- **Phone Notifications: pause** phone notifications for an hour, until tomorrow morning or until you resume them.
 - **Full screen** from the account menu, and "Always full screen on this device" for tablets that can't install
   TeamHub as an app.
 - The setup wizard makes 192 and 512 px app icons from the logo, so Chrome offers to install the dashboard.

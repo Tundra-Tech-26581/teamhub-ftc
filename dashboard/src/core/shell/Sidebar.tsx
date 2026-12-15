@@ -85,7 +85,7 @@ export function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSe
         <SidebarSection collapsible={false}>
           <SidebarItem as={NavLink} to="/" end icon={<HomeIcon />} label="Home" active={loc.pathname === '/'} onClick={onNavigate} />
         </SidebarSection>
-        <SidebarFavorites onNavigate={onNavigate} />
+        <SidebarFavorites onNavigate={onNavigate} extra={(id) => <Slot name="core.sidebar.item" props={{ moduleId: id }} />} />
         {nav.filter((section) => section.items.some((id) => byId.has(id) && !hidden.has(id))).map((section) => (
           <SidebarSection key={section.category} title={CATEGORY_LABEL[section.category]}>
             {section.items.map((id) => {

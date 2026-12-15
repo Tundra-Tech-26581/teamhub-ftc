@@ -544,3 +544,29 @@ to know what to keep when combining an update with these changes.
 - **Changed (upstream files, keep when updating):** `packages/generator/src/sql.ts` (`PlanSummary.registers`, filled in
   steps 4 and 5, and a line in `describePlan`), `setup-wizard/src/home/Update.tsx` (`DatabaseOnly` lists them),
   `setup-wizard/server/provision.ts` (the log line). Test in `packages/generator/src/generator.test.ts`.
+
+## Chat read receipts, status and who's where (`tabs/chat/`, `tabs/push/`, `tabs/integrations/chat+push/`, core menu), added December 2026
+
+- **What:** see `tabs/chat/README.md` > Read receipts and status. Read receipts ("Seen by"), a status picker at the
+  bottom of the menu (Online, Do not disturb, Invisible; Offline is automatic), and small faces beside each tab
+  showing who's there now, with an "Online now" list. Do not disturb pauses phone notifications (bell still fills).
+- **Privacy (a team of mostly minors; worth the coaches' OK, like the chat tab):** receipts are visible only to people
+  who can see the channel; status and tab are visible to signed-in members, tab-level only, never what's open inside
+  it; Invisible hides you from everyone (the database's rules do it, not just the screen); only the current state is
+  stored, no history.
+- **Database:** `tabs/chat/migrations/009_reads_status.sql` (`chat_reads`, `chat_presence`, `chat_set_read`,
+  `chat_set_presence`, `chat_set_status`), `tabs/push/migrations/003_quiet.sql` (`push_quiet`, `push_is_quiet`; the
+  sending trigger skips paused people), and the `chat+push` integration (its `policies.sql` adds the trigger that
+  pauses phone notifications for Do not disturb, re-applied on every update). Rules in each `policies.sql`; tests in
+  `chat.test.ts`, `push.test.ts` and `tools/tests/db/chat-push.test.ts`. **Needs `npm run setup` > Update.**
+- **Screens:** `tabs/chat/ui/Reads.tsx` (receipts), `presence.ts` and `PresenceUi.tsx` (status, faces, Online now),
+  `ShellOverlay.tsx` (the heartbeat runs on every page, beside the voice dock); `tabs/push/ui/Pause.tsx` (pause phone
+  notifications in the Notifications panel). Tests: `tools/tests/e2e/chat-presence.spec.ts`.
+- **Edits to upstream files (keep these when updating):** `dashboard/src/core/shell/Sidebar.tsx`: two new slots,
+  `core.sidebar.item` (beside each menu item, props `{ moduleId }`; also passed to Favorites) and
+  `core.sidebar.footer` (above the chat link, props `{ onNavigate }`). `dashboard/src/core/home/quick.tsx` (ours):
+  `SidebarFavorites` takes `extra` from the menu instead of importing `Slot` itself; importing it there split the
+  always-loaded code into three files and cost about 3 KB (single-tab builds went over the load-size budget).
+  Ours: chat's `client.tsx` slots, `Routes.tsx` (receipts and the "Seen by" menu item), `PushSettings.tsx` (pause).
+- **Undo:** remove the slots and the new files; turning off either tab removes Do not disturb's pause. The tables can
+  stay (add-only migrations).

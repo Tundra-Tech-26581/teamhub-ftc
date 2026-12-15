@@ -158,3 +158,15 @@ deleted and edited messages (Mentors). Change them with `npm run setup` > Edit.
 Text is tiny (up to 4,000 characters a message; 500 messages a week is well under 50 MB a season). Pictures are the
 big cost: each is at most 400 KB, so 1,000 pictures use up to 400 MB of the free plan's 1 GB of file storage. Admin > Storage shows usage.
 Realtime uses one connection per open Chat tab.
+
+## Read receipts and status (Tundra Tech customization)
+
+- **Read receipts:** small faces under the last message each person has had on screen, and **Seen by** in a
+  message's menu. Everyone who can see the channel sees how far others have read. A message counts as seen only once
+  it has been on someone's screen while TeamHub was in front of them.
+- **Status:** at the bottom of the menu: **Online**, **Do not disturb** (people see you're busy; with Phone
+  Notifications on, phone notifications pause while the bell still fills up) or **Invisible** (you look offline and
+  nobody sees where you are). Offline is automatic when TeamHub isn't open.
+- **Who's where:** small faces beside each tab in the menu, and an "Online now" list. Everyone signed in sees who's
+  online and which tab they're in, never what's open inside it. Only the current status and tab are stored, no history.
+

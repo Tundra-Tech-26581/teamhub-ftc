@@ -135,7 +135,7 @@ export function StatusFooter({ onNavigate }: { onNavigate?: () => void }) {
           Online now
         </p>
         {others.length ? (
-          <ul className="max-h-64 overflow-y-auto">
+          <ul className="relative max-h-64 overflow-y-auto">
             {others.map((p) => {
               const person = people.data?.get(p.user_id);
               return (
