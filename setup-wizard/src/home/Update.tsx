@@ -341,7 +341,7 @@ When you're done I'll run "npm run setup" and choose Update to finish (database 
 
 /** For copies already updated another way (GitHub "Sync fork" or a manual merge): just bring the database up to date. */
 function DatabaseOnly({ server }: { server: ServerState }) {
-  const [plan, setPlan] = useState<{ summary: { migrations: { id: string; from: number; to: number }[] } } | null>(null);
+  const [plan, setPlan] = useState<{ summary: { migrations: { id: string; from: number; to: number }[]; registers?: string[] } } | null>(null);
   const action = useAction<{ log: LogLine[] }>();
   const confirm = useConfirm();
   return (
@@ -365,13 +365,17 @@ function DatabaseOnly({ server }: { server: ServerState }) {
           Check the database
         </Button>
         {plan &&
-          (plan.summary.migrations.length ? (
+          (plan.summary.migrations.length || plan.summary.registers?.length ? (
             <>
               <ul className="list-disc pl-5">
                 {plan.summary.migrations.map((m) => (
                   <li key={m.id}>
                     {m.id}: version {m.from} to {m.to}
                   </li>
+                ))}
+                {/* Tundra Tech customization: new tabs or integrations that add no tables still need recording. */}
+                {plan.summary.registers?.map((id) => (
+                  <li key={id}>{id}: turn on (no table changes)</li>
                 ))}
               </ul>
               <ActionButton state={action.state} label="Update the database" doneLabel="Database updated" icon={<Database className="size-4" />} onClick={async () => {

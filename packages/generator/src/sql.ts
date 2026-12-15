@@ -24,6 +24,12 @@ export interface PlanSummary {
   dropsModules: string[];
   dormantModules: string[];
   migrations: { id: string; from: number; to: number }[];
+  /**
+   * Tundra Tech customization (CUSTOMIZATIONS.md): tabs and integrations with no database record yet and no
+   * migrations to run (an integration that adds no tables). The update still has to record them: the site checks
+   * teamhub_modules and says "Database update available" until it does.
+   */
+  registers: string[];
 }
 
 export interface Plan {
@@ -220,6 +226,7 @@ export function planSql(r: Resolved, db: DbState | null, opts: PlanOptions = {})
     dropsModules: [],
     dormantModules: [],
     migrations: [],
+    registers: [],
   };
   const countSql = (sql: string) => {
     const s = stripped(sql);
@@ -273,7 +280,7 @@ export function planSql(r: Resolved, db: DbState | null, opts: PlanOptions = {})
       countSql(sql);
       steps.push({ title: `Tab: ${m.catalog.manifest.name}`, sql });
       summary.migrations.push({ id: m.id, from, to: m.catalog.version });
-    }
+    } else if (!v[m.id]) summary.registers.push(m.id);
     if (m.state === 'dormant') summary.dormantModules.push(m.id);
     versionRows.push(`(${lit(m.id)}, ${m.catalog.version}, ${lit(m.state)})`);
   }
@@ -288,7 +295,7 @@ export function planSql(r: Resolved, db: DbState | null, opts: PlanOptions = {})
       countSql(sql);
       steps.push({ title: `Integration: ${id}`, sql });
       summary.migrations.push({ id, from, to: ix.version });
-    }
+    } else if (!v[id]) summary.registers.push(id);
     versionRows.push(`(${lit(id)}, ${ix.version}, 'active')`);
   }
 
@@ -362,6 +369,7 @@ export function describePlan(plan: Plan): string[] {
   if (s.cronJobs) out.push(`Schedule ${s.cronJobs} cleanup job${s.cronJobs === 1 ? '' : 's'}`);
   if (s.dormantModules.length) out.push(`Keep ${s.dormantModules.join(', ')} dormant (read-only for admins)`);
   if (s.dropsModules.length) out.push(`Delete all data of: ${s.dropsModules.join(', ')}`);
+  if (s.registers.length) out.push(`Turn on (no table changes): ${s.registers.join(', ')}`);
   out.push('Compile the permission matrix into access rules');
   return out;
 }
