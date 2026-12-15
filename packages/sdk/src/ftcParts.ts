@@ -1,7 +1,9 @@
 /**
- * Common FTC parts and suppliers for quick adding (Tundra Tech customization, CUSTOMIZATIONS.md). Part numbers and
- * links were checked against goBILDA's and REV's sites in December 2026; add to this list as the team buys new things.
+ * Common FTC parts and suppliers, for quick filling in Parts Inventory and Purchase Requests (Tundra Tech
+ * customization, CUSTOMIZATIONS.md). Shared here because tabs never import each other. Part numbers and links were
+ * checked against goBILDA's and REV's sites in December 2026; add to this list as the team buys new things.
  * Batteries are left out on purpose: the Battery Tracker tab keeps those.
+ * Import from '@teamhub/sdk/ftc-parts' (not the main entry), so only the tabs that use it load it.
  */
 
 export interface CatalogPart {

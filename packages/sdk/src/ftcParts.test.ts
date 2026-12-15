@@ -1,6 +1,6 @@
-/** Quick adding (Tundra Tech customization): the common-parts list, supplier links and category matching. */
+/** Common FTC parts (Tundra Tech customization): the list, supplier links and category matching. */
 import { describe, expect, it } from 'vitest';
-import { CATALOG, VENDORS, partFromLink, pickCategory, searchCatalog } from './catalog';
+import { CATALOG, VENDORS, partFromLink, pickCategory, searchCatalog } from './ftcParts';
 
 describe('common parts list', () => {
   it('has no duplicate part numbers and only known suppliers', () => {

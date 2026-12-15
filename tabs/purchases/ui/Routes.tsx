@@ -44,6 +44,8 @@ import {
   useTeamScope,
 } from '@teamhub/sdk';
 import { type PStatus, type PRequest, useRequests } from './data';
+// Tundra Tech customization: quick fill for requests.
+import { RequestSuggestions, itemFromLink, itemText } from './QuickFill';
 export * from './data';
 
 export const P_STATUS: Record<PStatus, { label: string; tone: 'neutral' | 'info' | 'success' | 'danger' }> = {
@@ -122,6 +124,8 @@ export default function PurchasesRoutes() {
       </div>
       {creating && (
         <RequestDialog
+          requests={list.data ?? []}
+          onOpen={(r) => (setCreating(false), setSelected(r.id))}
           onClose={() => setCreating(false)}
           draft={{ item: params.get('item') ?? '', url: params.get('url') ?? '', qty: Number(params.get('qty')) || 1, reason: params.get('reason') ?? '' }}
         />
@@ -131,7 +135,20 @@ export default function PurchasesRoutes() {
   );
 }
 
-function RequestDialog({ onClose, draft, existing }: { onClose: () => void; draft?: { item: string; url: string; qty: number; reason: string }; existing?: PRequest }) {
+function RequestDialog({
+  onClose,
+  draft,
+  existing,
+  requests = [],
+  onOpen,
+}: {
+  onClose: () => void;
+  draft?: { item: string; url: string; qty: number; reason: string };
+  existing?: PRequest;
+  /** Tundra Tech customization: open requests, to suggest instead of asking twice. */
+  requests?: PRequest[];
+  onOpen?: (r: PRequest) => void;
+}) {
   const sb = useSupabase();
   const me = useMe();
   const qc = useQueryClient();
@@ -146,6 +163,8 @@ function RequestDialog({ onClose, draft, existing }: { onClose: () => void; draf
     team_id: existing ? existing.team_id : scope,
   });
   const [busy, setBusy] = useState(false);
+  // Tundra Tech customization: quick fill (QuickFill.tsx). Suggestions hide once one is picked, until the item changes.
+  const [picked, setPicked] = useState<string | null>(null);
   return (
     <Dialog
       open
@@ -178,8 +197,42 @@ function RequestDialog({ onClose, draft, existing }: { onClose: () => void; draf
       <div className="space-y-4">
         {!existing && <ModulePurpose moduleId="purchases" compact />}
         <TeamScopePicker value={v.team_id} onChange={(team_id) => setV({ ...v, team_id })} perm="purchases.request" />
-        <Field label="Item" required>{(id) => <Input id={id} autoFocus maxLength={200} value={v.item} onChange={(e) => setV({ ...v, item: e.target.value })} placeholder="e.g. goBILDA 5203 motor 312 RPM" />}</Field>
-        <Field label="Link" optional>{(id) => <Input id={id} type="url" placeholder="https://" value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} />}</Field>
+        <Field label="Item" required hint={existing ? undefined : 'Type to pick from common parts, or paste a product link below'}>
+          {(id) => (
+            <>
+              <Input id={id} autoFocus maxLength={200} autoComplete="off" value={v.item} onChange={(e) => setV({ ...v, item: e.target.value })} placeholder="e.g. goBILDA 5203 motor 312 RPM" />
+              {!existing && picked !== v.item && (
+                <RequestSuggestions
+                  query={v.item}
+                  requests={requests}
+                  onOpen={(r) => onOpen?.(r)}
+                  onPick={(c) => {
+                    const item = itemText(c);
+                    setV({ ...v, item, url: c.url });
+                    setPicked(item);
+                  }}
+                />
+              )}
+            </>
+          )}
+        </Field>
+        <Field label="Link" optional>
+          {(id) => (
+            <Input
+              id={id}
+              type="url"
+              placeholder="https://"
+              value={v.url}
+              onChange={(e) => {
+                const url = e.target.value;
+                // A pasted link (not typing) fills in the item when it's still empty.
+                const item = !existing && !v.item.trim() && url.length - v.url.length > 8 ? itemFromLink(url) : null;
+                setV({ ...v, url, item: item ?? v.item });
+                if (item) setPicked(item);
+              }}
+            />
+          )}
+        </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Quantity" required>{(id) => <Input id={id} type="number" min={1} value={v.qty} onChange={(e) => setV({ ...v, qty: Number(e.target.value) || 1 })} />}</Field>
           <Field label="Est. price each" optional>{(id) => <Input id={id} type="number" min={0} step="0.01" value={v.est_price} onChange={(e) => setV({ ...v, est_price: e.target.value })} />}</Field>

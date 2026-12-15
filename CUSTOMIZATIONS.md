@@ -476,13 +476,15 @@ to know what to keep when combining an update with these changes.
     AndyMark, McMaster-Carr, Pololu, Amazon; a link to a listed part fills in everything).
   - **Save and add another** keeps the supplier, category, bin and team for the next part.
 - **Why:** every detail had to be typed by hand, which made taking inventory slow.
-- **Adding parts to the list:** `tabs/inventory/ui/catalog.ts` (`CATALOG`). Part numbers and links there were checked
-  against goBILDA's and REV's sites in December 2026; `catalog.test.ts` checks the list has no duplicates.
+- **Adding parts to the list:** `packages/sdk/src/ftcParts.ts` (`CATALOG`; moved from `tabs/inventory/ui/catalog.ts`
+  in December 2026 so Purchase Requests can share it, because tabs never import each other). Part numbers and links there were checked
+  against goBILDA's and REV's sites in December 2026; `ftcParts.test.ts` checks the list has no duplicates.
   Batteries are left out (the Battery Tracker keeps those).
-- **New files:** `tabs/inventory/ui/catalog.ts`, `tabs/inventory/ui/catalog.test.ts`, `tabs/inventory/ui/QuickAdd.tsx`,
+- **New files:** `packages/sdk/src/ftcParts.ts`, `ftcParts.test.ts` and `ftcPartsList.tsx` (the shared "Common parts"
+  list; `@teamhub/sdk/ftc-parts` in `packages/sdk/package.json`), `tabs/inventory/ui/QuickAdd.tsx`,
   `tools/tests/e2e/inventory-quick-add.spec.ts`.
 - **Edits to upstream files (keep these when updating):** `tabs/inventory/ui/Routes.tsx`: imports from `./QuickAdd`
-  and `./catalog`; `PartDialog` gets `parts`, `onOpen` and a `key`; in it, `picked`, `nameEl`, `fill` and `save`
+  and `@teamhub/sdk/ftc-parts`; `PartDialog` gets `parts`, `onOpen` and a `key`; in it, `picked`, `nameEl`, `fill` and `save`
   (Save moved into a function, plus Save and add another), the suggestions under Name, the Vendor list and the link
   box's `onChange`.
 - **Undo:** remove those lines and the new files. No database changes.
@@ -517,3 +519,16 @@ to know what to keep when combining an update with these changes.
   sends one, so 55 lines typed that way are 55 messages) counts once (`tabs/chat/ui/grouping.ts`, tested in
   `grouping.test.ts`; the list uses the same rule to group messages under one name).
 - **Tests:** `tools/tests/e2e/chat-scroll.spec.ts` (two of its four tests fail on the old code).
+
+## Quick filling purchase requests (`tabs/purchases/`), added December 2026
+
+- **What:** in **Request a purchase**, typing in Item suggests the same common FTC parts as Parts Inventory; picking
+  one fills in the item (supplier, name and part number, e.g. "goBILDA Yellow Jacket motor 5203, 312 RPM (19.2:1)
+  (5203-2402-0019)") and the link. Requests still open (needs ordering or ordered) show first with an **Open**
+  button, so the same thing isn't asked for twice. Pasting a product link fills in the item when it's empty.
+- **New files:** `tabs/purchases/ui/QuickFill.tsx`, `tools/tests/e2e/purchases-quick-fill.spec.ts`. The parts list is
+  shared from `@teamhub/sdk/ftc-parts` (see Quick adding parts).
+- **Edits to upstream files (keep these when updating):** `tabs/purchases/ui/Routes.tsx`: the `./QuickFill` import,
+  `RequestDialog`'s `requests` and `onOpen` (passed where it's opened for a new request), `picked`, the suggestions
+  under Item and the Link box's `onChange`.
+- **Undo:** remove those lines and the new files. No database changes.
