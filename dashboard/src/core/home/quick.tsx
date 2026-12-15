@@ -4,7 +4,7 @@
  * This file is the small, always-loaded part; saving is in quickSave.ts and the Home cards in QuickCards.tsx (both
  * loaded when needed).
  */
-import { useEffect, type ComponentType } from 'react';
+import { useEffect, type ComponentType, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { NavLink, useLocation } from 'react-router';
 import { Link2, Star, Users } from 'lucide-react';
@@ -109,7 +109,14 @@ export function FavoriteMark({ id }: { id: string }) {
 }
 
 /** Favorites at the top of the side menu (unless turned off on the Favorites card). */
-export function SidebarFavorites({ onNavigate }: { onNavigate: () => void }) {
+/** `extra`: what the menu shows beside each favorite (like who's there now); passed in by the menu, which has it loaded. */
+export function SidebarFavorites({
+  onNavigate,
+  extra,
+}: {
+  onNavigate: () => void;
+  extra?: (id: string) => ReactNode;
+}) {
   const { me } = useSession();
   const pages = new Map(quickPages(me).map((p) => [p.id, p]));
   const favs = favoritesOf(me)
@@ -119,13 +126,13 @@ export function SidebarFavorites({ onNavigate }: { onNavigate: () => void }) {
   return (
     <SidebarSection title="Favorites" collapsible={false}>
       {favs.map((p) => (
-        <FavoriteItem key={p.id} p={p} onNavigate={onNavigate} />
+        <FavoriteItem key={p.id} p={p} onNavigate={onNavigate} extra={extra?.(p.id)} />
       ))}
     </SidebarSection>
   );
 }
 
-function FavoriteItem({ p, onNavigate }: { p: QuickPage; onNavigate: () => void }) {
+function FavoriteItem({ p, onNavigate, extra }: { p: QuickPage; onNavigate: () => void; extra?: ReactNode }) {
   const count = p.useBadge?.();
   const Icon = p.icon;
   return (
@@ -134,7 +141,12 @@ function FavoriteItem({ p, onNavigate }: { p: QuickPage; onNavigate: () => void 
         as={NavLink}
         to={p.href}
         icon={<Icon />}
-        label={p.name}
+        label={
+          <>
+            {p.name}
+            {extra}
+          </>
+        }
         count={count}
         onClick={onNavigate}
         className={({ isActive }: { isActive: boolean }) =>

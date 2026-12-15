@@ -108,6 +108,44 @@ describe('phone notifications', () => {
     });
     expect((await db.as(member, `select devices::int from push_stats()`))[0].devices).toBe(0);
   });
+  // Tundra Tech customization: pausing phone notifications (003).
+  it('a paused person still gets bell notifications but nothing is sent to their phone', async () => {
+    await db.admin(`delete from push_test_calls`);
+    await db.admin(
+      `create or replace function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as $$ insert into public.push_test_calls values (url, headers, body) returning 1::bigint $$`,
+    );
+    await db.as(member, `insert into push_quiet (user_id) values ($1)`, [member]);
+    await db.admin(
+      `insert into notifications (user_id, type, ref) values ($1, 'tasks.assigned', 'tasks:task:9')`,
+      [member],
+    );
+    expect((await db.admin(`select count(*)::int c from push_test_calls`))[0].c).toBe(0);
+    expect(
+      (await db.admin(`select count(*)::int c from notifications where ref = 'tasks:task:9'`))[0].c,
+    ).toBe(1);
+    // A pause that has run out doesn't count.
+    await db.as(member, `update push_quiet set until = now() - interval '1 minute' where user_id = $1`, [
+      member,
+    ]);
+    await db.admin(
+      `insert into notifications (user_id, type, ref) values ($1, 'tasks.assigned', 'tasks:task:10')`,
+      [member],
+    );
+    expect((await db.admin(`select count(*)::int c from push_test_calls`))[0].c).toBe(1);
+  });
+
+  it('only you pause or resume your own, and not pauses another feature set', async () => {
+    expect(await db.as(memberB, `select * from push_quiet`)).toEqual([]);
+    expect(await db.denied(memberB, `insert into push_quiet (user_id) values ($1)`, [member])).toBe(true);
+    await db.admin(`insert into push_quiet (user_id, source) values ($1, 'chat-status')`, [memberB]);
+    expect(
+      await db.denied(memberB, `delete from push_quiet where source = 'chat-status' returning user_id`),
+    ).toBe(true);
+    expect(
+      await db.denied(memberB, `insert into push_quiet (user_id, source) values ($1, 'other')`, [memberB]),
+    ).toBe(true);
+    expect(await db.denied(member, `select push_is_quiet($1)`, [member])).toBe(true);
+  });
 });
 
 describe('notification preferences', () => {

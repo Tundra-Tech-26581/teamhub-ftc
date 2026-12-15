@@ -230,6 +230,54 @@ describe('chat RLS and moderation', () => {
       )[0],
     ).toEqual({ author: null, deleted: true });
   });
+  // Tundra Tech customization: read receipts and status (009).
+  it('read receipts: you can only move your own forward, and only people who see the channel see them', async () => {
+    const at = new Date().toISOString();
+    await db.as(member, `select chat_set_read($1, $2)`, [teamA, at]);
+    await db.as(member, `select chat_set_read($1, $2)`, [teamA, '2020-01-01T00:00:00Z']); // never goes back
+    const [r] = await db.as(member2, `select user_id, read_at from chat_reads where channel_id = $1`, [
+      teamA,
+    ]);
+    expect(r.user_id).toBe(member);
+    expect(new Date(r.read_at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+    expect(await db.as(memberB, `select * from chat_reads where channel_id = $1`, [teamA])).toEqual([]);
+    // Another team's channel: nothing recorded.
+    await db.as(memberB, `select chat_set_read($1, $2)`, [teamA, at]);
+    expect(await db.admin(`select * from chat_reads where user_id = $1`, [memberB])).toEqual([]);
+    // No direct writes, and signed-out visitors can't call it.
+    expect(
+      await db.denied(
+        member,
+        `insert into chat_reads (user_id, channel_id, read_at) values ($1, $2, now())`,
+        [member2, teamA],
+      ),
+    ).toBe(true);
+    expect(await db.denied(member, `update chat_reads set read_at = now() returning user_id`)).toBe(true);
+    expect(await db.denied(null, `select chat_set_read($1, now())`, [general])).toBe(true);
+  });
+
+  it('status: others see your status and tab, except when invisible; only you change yours', async () => {
+    await db.as(member, `select chat_set_presence('driver-practice')`);
+    await db.as(member, `select chat_set_status('dnd')`);
+    expect(
+      await db.as(memberB, `select user_id, status, tab from chat_presence where user_id = $1`, [member]),
+    ).toEqual([{ user_id: member, status: 'dnd', tab: 'driver-practice' }]);
+    await db.as(member, `select chat_set_status('invisible')`);
+    expect(await db.as(memberB, `select * from chat_presence where user_id = $1`, [member])).toEqual([]);
+    expect(
+      (await db.as(member, `select status from chat_presence where user_id = $1`, [member]))[0].status,
+    ).toBe('invisible');
+    expect(await db.denied(member, `select chat_set_status('away')`)).toBe(true); // not a status
+    expect(await db.denied(member, `select chat_set_presence('Not A Tab!')`)).toBe(true);
+    expect(await db.denied(member, `update chat_presence set status = 'online' returning user_id`)).toBe(
+      true,
+    );
+    expect(
+      await db.denied(member2, `insert into chat_presence (user_id, status) values ($1, 'online')`, [member]),
+    ).toBe(true);
+    expect(await db.denied(null, `select chat_set_status('online')`)).toBe(true);
+    await db.as(member, `select chat_set_status('online')`);
+  });
 });
 
 describe('chat spam protection and filters', () => {

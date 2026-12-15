@@ -140,3 +140,18 @@ begin
   if to_regclass('public.chat_voice_presence') is null then return; end if; -- voice (008) not applied yet
   revoke execute on function chat_is_adult(uuid), chat_voice_ticket(uuid) from public, anon;
 end $$;
+
+-- Read receipts and status (009). Guarded so a database still on 008 can be planned.
+do $$
+begin
+  if to_regclass('public.chat_reads') is null then return; end if;
+  alter table chat_reads enable row level security;
+  alter table chat_presence enable row level security;
+  -- Everyone who can see the channel sees how far others have read it.
+  create policy chat_reads_read on chat_reads for select to authenticated using (teamhub_in_team(team_id));
+  -- Your own status always; others' unless they're invisible. Program-wide, signed-in members only.
+  create policy chat_presence_read on chat_presence for select to authenticated
+    using (user_id = (select auth.uid()) or (status <> 'invisible' and teamhub_is_active()));
+  revoke execute on function chat_set_read(uuid, timestamptz), chat_set_presence(text), chat_set_status(text) from public, anon;
+end $$;
+
