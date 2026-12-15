@@ -392,6 +392,93 @@
       "positions": [
         "pos_inventory_manager"
       ]
+    },
+    "checklists.manage_lists": {
+      "types": [
+        "captain",
+        "mentor",
+        "member"
+      ],
+      "positions": []
+    },
+    "code-hub.edit": {
+      "types": [
+        "captain",
+        "mentor",
+        "member"
+      ],
+      "positions": [
+        "pos_lead_programmer"
+      ]
+    },
+    "purchases.order": {
+      "types": [
+        "mentor",
+        "captain"
+      ],
+      "positions": []
+    },
+    "push.manage": {
+      "types": [
+        "mentor",
+        "captain"
+      ],
+      "positions": []
+    },
+    "social.approve": {
+      "types": [
+        "mentor",
+        "captain"
+      ],
+      "positions": [
+        "pos_media_lead"
+      ]
+    },
+    "finance.view": {
+      "types": [
+        "mentor",
+        "captain"
+      ],
+      "positions": []
+    },
+    "finance.manage": {
+      "types": [
+        "mentor",
+        "captain"
+      ],
+      "positions": []
+    },
+    "people.assign_positions": {
+      "types": [
+        "mentor",
+        "captain"
+      ],
+      "positions": []
+    },
+    "events.notes": {
+      "types": [
+        "captain",
+        "mentor",
+        "member"
+      ],
+      "positions": []
+    },
+    "manufacture.manage_fdm": {
+      "types": [
+        "mentor",
+        "captain",
+        "member"
+      ],
+      "positions": [
+        "pos_3d_print_farm_manager"
+      ]
+    },
+    "merch.mark_paid": {
+      "types": [
+        "mentor",
+        "captain"
+      ],
+      "positions": []
     }
   },
   "home": {
