@@ -486,3 +486,27 @@ to know what to keep when combining an update with these changes.
   (Save moved into a function, plus Save and add another), the suggestions under Name, the Vendor list and the link
   box's `onChange`.
 - **Undo:** remove those lines and the new files. No database changes.
+
+## iPhone and iPad: Home Screen card and notification hint (`tabs/push/`), added December 2026
+
+- **What:** iPhones never offer to install a web app, and notifications only work from a Home Screen icon (iOS 16.4
+  or newer). On an iPhone or iPad in a browser tab, a small card says how: **Share > Add to Home Screen**, then open
+  TeamHub from the icon. "Not now" hides it for two weeks on that device. In the bell's Notifications panel, iPhones
+  now get that same advice instead of "this browser can't show notifications", or "update to iOS 16.4" when it's
+  already on the Home Screen but too old.
+- **Load size:** `client.tsx` only checks the device (`ui/ios.ts`); the card's code loads only on an iPhone or iPad
+  in a browser tab.
+- **New files:** `tabs/push/ui/ios.ts`, `tabs/push/ui/IosInstall.tsx`, `tools/tests/e2e/iphone-install.spec.ts`.
+- **Changed:** `tabs/push/client.tsx` (the `core.shell.overlay` slot), `tabs/push/ui/PushSettings.tsx` (the iPhone
+  messages).
+- **Undo:** remove the slot and the two messages, and delete the new files.
+
+## Chat stays at the latest message (`tabs/chat/ui/Routes.tsx`), added December 2026
+
+- **What:** while you're at the bottom of a channel, it stays there whenever anything changes size, not only when a
+  message is added: pictures finishing loading, a new message's slide-in, a sent message being saved, reactions and
+  edits, and the message box, reply bar or phone keyboard taking room (a `ResizeObserver` on the list and its box).
+  "Jump to latest" no longer counts its own smooth scrolling as you scrolling away, and sending a message always takes
+  you to the bottom. Scrolled up to read older messages, you stay put and "Jump to latest" counts what's new.
+- **Why:** it scrolled only when the number of messages changed, so it sometimes stopped a bit above the newest.
+- **Tests:** `tools/tests/e2e/chat-scroll.spec.ts` (two of its four tests fail on the old code).

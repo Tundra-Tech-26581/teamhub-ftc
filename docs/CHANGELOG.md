@@ -36,6 +36,13 @@ How to update your dashboard: [docs/updating.md](updating.md).
 - **Full screen** from the account menu, and "Always full screen on this device" for tablets that can't install
   TeamHub as an app.
 - The setup wizard makes 192 and 512 px app icons from the logo, so Chrome offers to install the dashboard.
+- **iPhone and iPad:** a card explains how to add TeamHub to the Home Screen (where notifications work), and the
+  Notifications panel gives iPhones that advice instead of "this browser can't".
+
+### Fixed
+
+- Chat stays at the latest message while pictures load, messages slide in, reactions change or the keyboard opens,
+  and after "Jump to latest".
 
 ## [1.1.7] - 2026-10-30
 ### Changed

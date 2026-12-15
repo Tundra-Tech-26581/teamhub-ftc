@@ -4,6 +4,7 @@ import { BellOff, BellRing, Download, Send, SlidersHorizontal } from 'lucide-rea
 import { Button, toast } from '@teamhub/ui';
 import { friendlyError, useSupabase } from '@teamhub/sdk';
 import { useInstall, usePush } from './push';
+import { isHomeScreenApp, isIOS } from './ios';
 
 const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 
@@ -86,6 +87,17 @@ export function PushSettings() {
         <p className="text-muted">
           Notifications and installing need a secure connection: open TeamHub at its <b>https://</b> address.
           (Browsers turn these off on plain http:// pages, such as a test server on your network.)
+        </p>
+      ) : push.state === 'unsupported' && isIOS() && !isHomeScreenApp() ? (
+        // Tundra Tech customization: on iPhone and iPad, notifications need TeamHub on the Home Screen.
+        <p className="text-muted" data-ios-push-hint>
+          On iPhone and iPad, notifications work once TeamHub is on your Home Screen: tap <b>Share</b>, then{' '}
+          <b>Add to Home Screen</b>. Open TeamHub from the new icon and turn notifications on here.
+        </p>
+      ) : push.state === 'unsupported' && isIOS() ? (
+        <p className="text-muted">
+          Notifications need iOS or iPadOS 16.4 or newer. Update in <b>Settings</b> &gt; <b>General</b> &gt;{' '}
+          <b>Software Update</b>.
         </p>
       ) : push.state === 'unsupported' ? (
         <p className="text-muted">
