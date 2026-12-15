@@ -21,3 +21,18 @@ end $$;
 revoke all on push_vapid from anon, authenticated;
 
 revoke execute on function push_public_key(), push_register(text, text, text, text), push_unregister(text), push_test(), push_stats() from public, anon;
+
+-- Pausing phone notifications (003): each person sees and changes only their own pause.
+-- (Guarded so a database still on the version before 003 can be planned.)
+do $$
+begin
+  if to_regclass('public.push_quiet') is null then return; end if;
+  alter table push_quiet enable row level security;
+  create policy push_quiet_read on push_quiet for select to authenticated using (user_id = (select auth.uid()));
+  create policy push_quiet_insert on push_quiet for insert to authenticated with check (user_id = (select auth.uid()) and source = 'self');
+  create policy push_quiet_update on push_quiet for update to authenticated
+    using (user_id = (select auth.uid()) and source = 'self') with check (user_id = (select auth.uid()) and source = 'self');
+  create policy push_quiet_delete on push_quiet for delete to authenticated using (user_id = (select auth.uid()) and source = 'self');
+  revoke execute on function push_is_quiet(uuid) from public, anon, authenticated;
+end $$;
+

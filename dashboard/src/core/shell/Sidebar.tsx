@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { Check, ChevronsUpDown, Compass, ExternalLink, Home as HomeIcon, Link2, LogOut, Maximize, QrCode, SlidersHorizontal, MessagesSquare, Monitor, Moon, Search, Settings, Shield, Sun, User, Users } from 'lucide-react';
 import { Avatar, Kbd, Menu, ModKey, SidebarItem, SidebarSection, TeamDot, cn, useMediaQuery, safeHref } from '@teamhub/ui';
-import { canWith, isMultiTeam, runtime, setTeamScope, useCan, useToolLink, useMe, useSession, useSignedUrls, useSupabase, useTeamScope, useAllTeamsLabel, useViewableTeams, type LoadedModule } from '@teamhub/sdk';
+import { Slot, canWith, isMultiTeam, runtime, setTeamScope, useCan, useToolLink, useMe, useSession, useSignedUrls, useSupabase, useTeamScope, useAllTeamsLabel, useViewableTeams, type LoadedModule } from '@teamhub/sdk';
 import { nav } from '../../generated/nav';
 import { useAvailableUpdate } from './updates';
 import { ProgramLogo, TeamLogo } from '../auth/AuthLayout';
@@ -33,6 +33,8 @@ function ModuleItem({ m, onNavigate }: { m: LoadedModule; onNavigate: () => void
           <>
             {m.manifest.name}
             <FavoriteMark id={m.manifest.id} />
+            {/* Tundra Tech customization: things a tab shows beside each menu item, like who's there right now. */}
+            <Slot name="core.sidebar.item" props={{ moduleId: m.manifest.id }} />
           </>
         }
         count={count}
@@ -120,6 +122,8 @@ export function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSe
         )}
       </div>
       <div className="space-y-1 border-t border-border p-2">
+        {/* Tundra Tech customization: things a tab keeps at the bottom of the menu, like who's online and your status. */}
+        <Slot name="core.sidebar.footer" props={{ onNavigate }} />
         {chat && (
           <a
             href={safeHref(chat.url)}

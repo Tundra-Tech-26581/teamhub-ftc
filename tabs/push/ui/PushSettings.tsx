@@ -5,6 +5,7 @@ import { Button, toast } from '@teamhub/ui';
 import { friendlyError, useSupabase } from '@teamhub/sdk';
 import { useInstall, usePush } from './push';
 import { isHomeScreenApp, isIOS } from './ios';
+import { PausePhone } from './Pause';
 
 const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 
@@ -104,6 +105,8 @@ export function PushSettings() {
           This browser can't show TeamHub notifications. Chrome, Edge, Firefox and Samsung Internet can.
         </p>
       ) : null}
+      {/* Tundra Tech customization: pause phone notifications (Pause.tsx). */}
+      {push.state === 'on' && <PausePhone />}
 
       {app.canInstall ? (
         <div className="flex flex-wrap items-center gap-2">

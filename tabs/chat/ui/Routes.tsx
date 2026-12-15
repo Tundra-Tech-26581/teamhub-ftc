@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { continues, countNew } from './grouping';
+import { SeenByDialog, SeenRow, useMarkRead, useReads, useSeenAt } from './Reads';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -41,6 +42,7 @@ import {
   LayoutDashboard,
   ArrowDown,
   Copy,
+  Eye,
   Users,
   Megaphone,
   MessagesSquare,
@@ -528,6 +530,8 @@ function ChannelView({
   const [reporting, setReporting] = useState<Message | null>(null);
   const [muting, setMuting] = useState<string | null>(null);
   const [showPinned, setShowPinned] = useState(false);
+  // Tundra Tech customization: read receipts (Reads.tsx).
+  const [seenBy, setSeenBy] = useState<Message | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -564,6 +568,9 @@ function ChannelView({
     list.flatMap((m) => m.images ?? []),
   );
   const [viewing, setViewing] = useState<string | null>(null);
+  const reads = useReads(channel.id);
+  useMarkRead(channel.id, scroller, list);
+  const seenAt = useSeenAt(list, reads.data);
   const hasMore = (messages.data?.length ?? 0) >= limit;
 
   // Messages newer than what was there when the channel opened slide in (not the first load or older pages).
@@ -788,7 +795,11 @@ function ChannelView({
                         pictureUrls={pictures.data}
                         onOpenPicture={setViewing}
                         touch={touch}
+                        onSeenBy={() => setSeenBy(m)}
                       />
+                      {seenAt.has(m.id) && (
+                        <SeenRow userIds={seenAt.get(m.id)!} onOpen={() => setSeenBy(m)} />
+                      )}
                     </MessageItem>
                   );
                 })}
@@ -830,6 +841,7 @@ function ChannelView({
         onCancel={() => (setReplyTo(null), setEditing(null))}
       />
 
+      {seenBy && <SeenByDialog message={seenBy} reads={reads.data ?? []} onClose={() => setSeenBy(null)} />}
       {showPinned && (
         <Dialog
           open
@@ -917,6 +929,7 @@ function MessageRow({
   pictureUrls,
   onOpenPicture,
   touch,
+  onSeenBy,
 }: {
   touch: boolean;
   message: Message;
@@ -930,6 +943,8 @@ function MessageRow({
   onChanged: () => void;
   pictureUrls: Map<string, string> | undefined;
   onOpenPicture: (url: string) => void;
+  /** Tundra Tech customization: opens "Seen by" for this message. */
+  onSeenBy?: () => void;
 }) {
   const sb = useSupabase();
   const me = useMe();
@@ -994,6 +1009,7 @@ function MessageRow({
           canPost && { label: 'Reply', icon: <Reply />, onSelect: onReply },
           mine && canPost && { label: 'Edit', icon: <Pencil />, onSelect: onEdit },
           !!m.body && { label: 'Copy text', icon: <Copy />, onSelect: copy },
+          !!onSeenBy && { label: 'Seen by', icon: <Eye />, onSelect: onSeenBy },
           touch &&
             reactions.length > 0 && {
               label: 'See who reacted',
@@ -1030,6 +1046,8 @@ function MessageRow({
       <SwipeHint dx={gestures.dx} />
       <div
         data-message={m.id}
+        data-created-at={m.created_at}
+        data-pending={m.pending ? 'true' : undefined}
         {...gestures.handlers}
         style={gestures.dx ? { transform: `translateX(${gestures.dx}px)` } : undefined}
         className={cn(

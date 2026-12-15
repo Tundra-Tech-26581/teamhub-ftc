@@ -9,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { NavLink, useLocation } from 'react-router';
 import { Link2, Star, Users } from 'lucide-react';
 import { SidebarItem, SidebarSection, cn } from '@teamhub/ui';
-import { canWith, runtime, useSession, useSupabase, type Me, type QuickPrefs } from '@teamhub/sdk';
+import { Slot, canWith, runtime, useSession, useSupabase, type Me, type QuickPrefs } from '@teamhub/sdk';
 
 // ── Pages that can be favorites ─────────────────────────────────────────────
 
@@ -134,7 +134,12 @@ function FavoriteItem({ p, onNavigate }: { p: QuickPage; onNavigate: () => void 
         as={NavLink}
         to={p.href}
         icon={<Icon />}
-        label={p.name}
+        label={
+          <>
+            {p.name}
+            <Slot name="core.sidebar.item" props={{ moduleId: p.id }} />
+          </>
+        }
         count={count}
         onClick={onNavigate}
         className={({ isActive }: { isActive: boolean }) =>
