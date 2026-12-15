@@ -8,7 +8,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
+import { continues, countNew } from './grouping';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -528,7 +529,10 @@ function ChannelView({
   const [muting, setMuting] = useState<string | null>(null);
   const [showPinned, setShowPinned] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
+  // True while "Jump to latest" scrolls smoothly, so its in-between positions don't count as scrolling away.
+  const jumping = useRef(false);
   const canManage = canWith(me, 'chat.manage_channels', channel.team_id);
   // Phones and tablets: press and hold for actions, swipe to reply (no hover toolbar).
   const touch = useMediaQuery('(hover: none) and (pointer: coarse)');
@@ -593,18 +597,42 @@ function ChannelView({
 
   // Stay at the bottom as new messages arrive, unless someone scrolled up to read older ones.
   const opened = useRef(false);
-  const prevCount = useRef(0);
+  // Tundra Tech customization (CUSTOMIZATIONS.md): new messages are found by time, not by counting. A channel with a
+  // full page of messages keeps the same count when one arrives (the oldest drops off), which used to stop the
+  // scroll and the "new messages" count.
+  const newestSeenAt = useRef<string | null>(null);
+  // The linked message (from a notification or search) we've already scrolled to. Opening the same link again counts
+  // as new (a new navigation).
+  const navKey = useLocation().key;
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    focused.current = null;
+  }, [navKey, focusId]);
+  const newest = list.at(-1);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const added = list.length - prevCount.current;
-    prevCount.current = list.length;
-    if (focusId) {
+    const since = newestSeenAt.current;
+    // Counted as the chat shows them: a run of messages from one person (each Enter sends one) counts once.
+    const added = countNew(list, since);
+    if (newest) newestSeenAt.current = newest.created_at;
+    // A linked message: go to it once it's on screen. The list may first come from what this device saved last time
+    // (without the new message), so wait for fresh messages, and load older ones if it's further back.
+    if (focusId && focused.current !== focusId) {
       const target = el.querySelector<HTMLElement>(`[data-message="${focusId}"]`);
       if (target) {
+        focused.current = focusId;
+        opened.current = true;
+        atBottom.current = false; // Don't let "stay at the latest message" pull away from it.
         target.scrollIntoView({ block: 'center' });
         return;
       }
+      if (!messages.data || messages.isFetching) return;
+      if (hasMore && limit < PAGE * 10) {
+        setLimit((n) => n + PAGE);
+        return;
+      }
+      focused.current = focusId; // Not found (deleted or too old): carry on as usual.
     }
     // First load with unread messages above the fold: start at the "New" line instead of the bottom.
     if (!opened.current && list.length) {
@@ -618,8 +646,23 @@ function ChannelView({
       }
     }
     if (atBottom.current) el.scrollTop = el.scrollHeight;
-    else if (added > 0 && added < PAGE) setMissed((n) => n + added);
-  }, [list.length, focusId]);
+    else if (added > 0) setMissed((n) => n + added);
+  }, [list.length, newest?.id, focusId, navKey, messages.isFetching]);
+
+  // Tundra Tech customization (CUSTOMIZATIONS.md): while you're at the latest message, stay there whenever anything
+  // changes size, not only when a message is added: pictures finishing loading, a new message's slide-in, a sent
+  // message being saved, reactions and edits, and the message box, reply bar or phone keyboard taking room.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const stick = () => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+    };
+    const ro = new ResizeObserver(stick);
+    ro.observe(el);
+    if (content.current) ro.observe(content.current);
+    return () => ro.disconnect();
+  }, []);
 
   const jumpToLatest = () => {
     const el = scroller.current;
@@ -627,6 +670,10 @@ function ChannelView({
     atBottom.current = true;
     setAtBottomNow(true);
     setMissed(0);
+    if (motionOk()) {
+      jumping.current = true;
+      setTimeout(() => (jumping.current = false), 1500);
+    }
     el.scrollTo({ top: el.scrollHeight, behavior: motionOk() ? 'smooth' : 'auto' });
   };
 
@@ -678,71 +725,76 @@ function ChannelView({
         <div
           ref={scroller}
           className="relative h-full overflow-y-auto px-2 py-3 sm:px-3"
+          // Scrolling yourself stops a "Jump to latest" that's still moving.
+          onWheel={() => (jumping.current = false)}
+          onTouchStart={() => (jumping.current = false)}
           onScroll={(e) => {
             const el = e.currentTarget;
-            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            if (jumping.current) {
+              if (!near) return;
+              jumping.current = false;
+            }
+            atBottom.current = near;
             if (atBottom.current !== atBottomNow) setAtBottomNow(atBottom.current);
             if (atBottom.current && missed) setMissed(0);
           }}
         >
-          {hasMore && (
-            <div className="mb-3 text-center">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => ((atBottom.current = false), setLimit((n) => n + PAGE))}
-              >
-                Show older messages
-              </Button>
-            </div>
-          )}
-          {messages.isLoading ? (
-            <div className="grid place-items-center py-10">
-              <Spinner />
-            </div>
-          ) : !list.length ? (
-            <EmptyState
-              icon={<Hash />}
-              title={`Welcome to ${channelLabel(channel)}`}
-              body="No messages yet. Say hello!"
-            />
-          ) : (
-            <ol className="space-y-0.5">
-              {list.map((m, i) => {
-                const prev = list[i - 1];
-                const newDay = !prev || !sameDay(new Date(prev.created_at), new Date(m.created_at));
-                const grouped =
-                  !newDay &&
-                  !!prev &&
-                  prev.author === m.author &&
-                  !m.reply_to &&
-                  new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60_000;
-                return (
-                  <MessageItem
-                    key={m.id}
-                    fresh={newestAtOpen.current !== null && m.created_at > newestAtOpen.current}
-                  >
-                    {newDay && <DayDivider date={m.created_at} />}
-                    {m.id === firstNewId && <NewLine />}
-                    <MessageRow
-                      message={m}
-                      grouped={grouped}
-                      replyTarget={m.reply_to ? (byId.get(m.reply_to) ?? null) : null}
-                      highlighted={m.id === focusId}
-                      onReply={() => setReplyTo(m)}
-                      onEdit={() => setEditing(m)}
-                      onReport={() => setReporting(m)}
-                      onMute={() => m.author && setMuting(m.author)}
-                      onChanged={refresh}
-                      pictureUrls={pictures.data}
-                      onOpenPicture={setViewing}
-                      touch={touch}
-                    />
-                  </MessageItem>
-                );
-              })}
-            </ol>
-          )}
+          <div ref={content}>
+            {hasMore && (
+              <div className="mb-3 text-center">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => ((atBottom.current = false), setLimit((n) => n + PAGE))}
+                >
+                  Show older messages
+                </Button>
+              </div>
+            )}
+            {messages.isLoading ? (
+              <div className="grid place-items-center py-10">
+                <Spinner />
+              </div>
+            ) : !list.length ? (
+              <EmptyState
+                icon={<Hash />}
+                title={`Welcome to ${channelLabel(channel)}`}
+                body="No messages yet. Say hello!"
+              />
+            ) : (
+              <ol className="space-y-0.5">
+                {list.map((m, i) => {
+                  const prev = list[i - 1];
+                  const newDay = !prev || !sameDay(new Date(prev.created_at), new Date(m.created_at));
+                  const grouped = !newDay && continues(prev, m);
+                  return (
+                    <MessageItem
+                      key={m.id}
+                      fresh={newestAtOpen.current !== null && m.created_at > newestAtOpen.current}
+                    >
+                      {newDay && <DayDivider date={m.created_at} />}
+                      {m.id === firstNewId && <NewLine />}
+                      <MessageRow
+                        message={m}
+                        grouped={grouped}
+                        replyTarget={m.reply_to ? (byId.get(m.reply_to) ?? null) : null}
+                        highlighted={m.id === focusId}
+                        onReply={() => setReplyTo(m)}
+                        onEdit={() => setEditing(m)}
+                        onReport={() => setReporting(m)}
+                        onMute={() => m.author && setMuting(m.author)}
+                        onChanged={refresh}
+                        pictureUrls={pictures.data}
+                        onOpenPicture={setViewing}
+                        touch={touch}
+                      />
+                    </MessageItem>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
         </div>
         {!atBottomNow && list.length > 0 && <JumpToLatest count={missed} onClick={jumpToLatest} />}
       </div>
@@ -757,7 +809,10 @@ function ChannelView({
         onPending={(m) => {
           setPending((p) => [...p, m]);
           setReplyTo(null);
+          // Sending takes you to the latest message, even if you'd scrolled up.
           atBottom.current = true;
+          setAtBottomNow(true);
+          setMissed(0);
         }}
         onPendingDone={async (id, ok) => {
           if (ok) {
@@ -815,7 +870,7 @@ function NewLine() {
   );
 }
 
-/** Floating button shown when you've scrolled up; counts messages that arrived meanwhile. */
+/** Floating button shown when you've scrolled up; counts messages that arrived meanwhile (a run from one person once). */
 function JumpToLatest({ count, onClick }: { count: number; onClick: () => void }) {
   const ref = useEnter<HTMLButtonElement>(true, RISE_IN, 180);
   return (

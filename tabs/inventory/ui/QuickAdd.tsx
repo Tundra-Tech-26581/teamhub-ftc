@@ -1,9 +1,9 @@
 /**
  * Quick adding in "Add a part" (Tundra Tech customization, CUSTOMIZATIONS.md): suggestions under the Name box from
- * the common-parts list (catalog.ts) and from the team's own inventory, and the supplier list for the Vendor box.
+ * the common-parts list ('@teamhub/sdk/ftc-parts') and from the team's own inventory, and the supplier list for the Vendor box.
  */
-import { PackageCheck, Sparkles } from 'lucide-react';
-import { VENDORS, searchCatalog, type CatalogPart } from './catalog';
+import { PackageCheck } from 'lucide-react';
+import { CommonParts, VENDORS, hasCommonParts, type CatalogPart } from '@teamhub/sdk/ftc-parts';
 import type { Part } from './data';
 
 const norm = (s: string) =>
@@ -29,8 +29,8 @@ export function PartSuggestions({
   const mine = parts
     .filter((p) => words.every((w) => norm(`${p.name} ${p.sku ?? ''}`).includes(w)))
     .slice(0, 3);
-  const common = searchCatalog(query, 6).filter((c) => !mine.some((p) => p.sku && p.sku === c.sku));
-  if (!mine.length && !common.length) return null;
+  const mineSkus = mine.map((p) => p.sku ?? '').filter(Boolean);
+  if (!mine.length && !hasCommonParts(query)) return null;
   return (
     <div
       className="mt-1 overflow-hidden rounded-md border border-border bg-surface shadow-sm"
@@ -57,27 +57,7 @@ export function PartSuggestions({
           ))}
         </>
       )}
-      {common.length > 0 && (
-        <>
-          <p className="bg-bg-subtle px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-faint">
-            Common parts: fills in the details
-          </p>
-          {common.map((c) => (
-            <button
-              key={c.sku}
-              type="button"
-              onClick={() => onPick(c)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-bg-subtle"
-            >
-              <Sparkles className="size-4 shrink-0 text-accent" />
-              <span className="min-w-0 flex-1 text-[13.5px]">{c.name}</span>
-              <span className="hidden shrink-0 text-[12px] text-muted sm:inline">
-                {c.vendor} · {c.sku}
-              </span>
-            </button>
-          ))}
-        </>
-      )}
+      <CommonParts query={query} onPick={onPick} skip={mineSkus} />
     </div>
   );
 }

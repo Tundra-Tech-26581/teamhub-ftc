@@ -25,8 +25,8 @@
   freezes as it stood at the buzzer until the scorer saves the final score, and how long a saved final score stays up.
   `?team=<id>` pins it to one team.
 - **Team board** (TV, between matches; Tundra Tech customization): clock, days to the next competition, last match,
-  a QR code to score, and cards (this week's practice, tasks, open repairs, pinned announcements, other tabs' Home
-  cards) that scroll slowly when they don't fit. A match takes over by itself. Gear menu: turn it off, choose cards.
+  a QR code to score, and the turned-on tabs' Home cards (this week's practice, team tasks, open repairs, pinned
+  announcements, batteries to charge…) that scroll slowly when they don't fit. The countdown needs the Calendar tab. A match takes over by itself. Gear menu: turn it off, choose cards.
 - **Sounds** (TV, and the scorer if turned on): the team's recorded field sounds in `sounds/` (see its README), timed
   like the field (Competition Manual Table 9-1): the announcer's "This match begins in 3, 2, 1, GO" (Start waits
   5 s for it and the clock starts on "GO"; can be turned off per device on the scorer) with a big 3-2-1-GO on the TV, the charge at the start,

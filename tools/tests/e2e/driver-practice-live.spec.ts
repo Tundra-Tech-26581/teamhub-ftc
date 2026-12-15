@@ -412,10 +412,10 @@ for (const [name, size] of [
     const board = page.locator('[data-board]');
     await expect(board.getByText('Left lift string frayed')).toBeVisible();
     await expect(
-      board.locator('[data-board-card="board:tasks"]').getByText('Rebuild the intake roller'),
+      board.locator('[data-board-card="tasks:in-progress"]').getByText('Rebuild the intake roller'),
     ).toBeVisible();
     await expect(board.getByText('Robot ships Friday')).toBeVisible();
-    await expect(board.locator('[data-board-card="board:practice"]').getByText('88')).toBeVisible();
+    await expect(board.locator('[data-board-card="driver-practice:week"]').getByText('88')).toBeVisible();
     await noOverflow(page);
     await shot(page, `board-${name}`);
     expect(errors).toEqual([]);
@@ -430,14 +430,14 @@ test('TV board: pick which cards show', async ({ page }) => {
   await expect(board.getByText('Left lift string frayed')).toBeVisible();
   await page.getByRole('button', { name: 'Display settings' }).click();
   await page.getByRole('menuitem', { name: 'Choose board cards…' }).click();
-  await page.locator('[data-card-row="board:repairs"]').getByText('Open repairs').click();
+  await page.locator('[data-card-row="repairs:open"]').getByText('Repair & Issue Log: Open repairs').click();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(board.getByText('Left lift string frayed')).toHaveCount(0);
   await expect(
-    board.locator('[data-board-card="board:tasks"]').getByText('Rebuild the intake roller'),
+    board.locator('[data-board-card="tasks:in-progress"]').getByText('Rebuild the intake roller'),
   ).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('teamhub:drv:display') ?? '{}'));
-  expect(saved.cards).not.toContain('board:repairs');
+  expect(saved.cards).not.toContain('repairs:open');
   // Turning the board off brings back the plain waiting screen.
   await page.getByRole('button', { name: 'Display settings' }).click();
   await page.getByRole('menuitem', { name: /Show the team board between matches/ }).click();
@@ -460,4 +460,27 @@ test('TV display: hold the score after the buzzer until the final score is saved
   await shot(page, 'display-held');
   await page.getByRole('button', { name: 'Display settings' }).click();
   await expect(page.getByRole('menuitem', { name: /Hold the score after the buzzer/ })).toBeVisible();
+});
+
+test('TV board: card choices saved before the cards moved into their tabs still work', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'teamhub:drv:display',
+      JSON.stringify({
+        hold: false,
+        finalMinutes: 5,
+        board: true,
+        cards: ['board:repairs', 'board:practice'],
+      }),
+    ),
+  );
+  await setup(page, false, 900, 'saved', 600, BOARD_DATA);
+  await page.goto('/driver-practice/display');
+  const board = page.locator('[data-board]');
+  await expect(
+    board.locator('[data-board-card="repairs:open"]').getByText('Left lift string frayed'),
+  ).toBeVisible();
+  await expect(board.locator('[data-board-card="driver-practice:week"]').getByText('88')).toBeVisible();
+  await expect(board.locator('[data-board-card="tasks:in-progress"]')).toHaveCount(0);
 });

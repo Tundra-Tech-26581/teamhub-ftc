@@ -42,7 +42,11 @@ export default defineModule({
   entities: ['task'],
   buckets: [],
   toolLinkSlots: ['team_chat'],
-  widgets: [{ id: 'my-tasks', title: 'Your tasks', defaultFor: ['member', 'captain', 'mentor'] }],
+  widgets: [
+    { id: 'my-tasks', title: 'Your tasks', defaultFor: ['member', 'captain', 'mentor'] },
+    // Tundra Tech customization: the whole team's tasks (also used on the practice TV's team board); off by default.
+    { id: 'in-progress', title: 'Team tasks in progress', defaultFor: [] },
+  ],
   commentEntities: ['task'],
   refVisibility: { task: 'exists (select 1 from task_items t where t.id::text = {id} and teamhub_in_team(t.team_id))' },
   exportTables: ['task_items'],

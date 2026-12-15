@@ -31,7 +31,7 @@ import { type Part, useParts, isLow } from './data';
 import { BinBanner, InventoryLabels, ScannedPart } from './Scan';
 // Tundra Tech customization: quick adding (common parts, suppliers, pasted links, Save and add another).
 import { PartSuggestions, VendorOptions } from './QuickAdd';
-import { partFromLink, pickCategory, type CatalogPart } from './catalog';
+import { partFromLink, pickCategory, type CatalogPart } from '@teamhub/sdk/ftc-parts';
 export * from './data';
 
 const BATTERY = /batter/i;

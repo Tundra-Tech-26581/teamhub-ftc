@@ -40,6 +40,8 @@ jobs:
           npm run e2e -- tools/tests/e2e/smoke.spec.ts &&
           npm run e2e -- --project=desktop tools/tests/e2e/driver-practice-live.spec.ts tools/tests/e2e/home-quick-access.spec.ts
           tools/tests/e2e/fullscreen.spec.ts tools/tests/e2e/menu-and-qr.spec.ts tools/tests/e2e/inventory-quick-add.spec.ts
+          tools/tests/e2e/lazy-tab-parts.spec.ts tools/tests/e2e/chat-scroll.spec.ts tools/tests/e2e/iphone-install.spec.ts
+          tools/tests/e2e/purchases-quick-fill.spec.ts
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -62,3 +64,18 @@ jobs:
         run: npm run build
       - name: Load size within budget
         run: npx tsx tools/scripts/check-bundle.ts --enabled "$(jq -r '.modules | keys | join(",")' team/teamhub.config.json)"
+
+  # CONTRIBUTING.md: "any combination of tabs works". Builds core alone, each tab alone, every tab and three random
+  # mixes, and checks each one's load size.
+  combinations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Every tab alone, all tabs, random mixes
+        run: npm run ci:matrix -- --only core,singles,all,random --count 3

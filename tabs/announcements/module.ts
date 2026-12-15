@@ -39,6 +39,10 @@ export default defineModule({
     },
   ],
   toolLinkSlots: ['team_chat'],
-  widgets: [{ id: 'unread', title: 'Unread announcements', defaultFor: ['member', 'captain', 'mentor'] }],
+  widgets: [
+    { id: 'unread', title: 'Unread announcements', defaultFor: ['member', 'captain', 'mentor'] },
+    // Tundra Tech customization: pinned posts (also used on the practice TV's team board); off by default.
+    { id: 'pinned', title: 'Pinned announcements', defaultFor: [] },
+  ],
   exportTables: ['ann_posts', 'ann_acks'],
 });

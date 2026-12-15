@@ -11,11 +11,9 @@ import {
   favoritesOf,
   menuHiddenOf,
   quickPages,
-  useSaveHomePrefs,
-  useSetMenuHidden,
-  useToggleFavorite,
   type QuickPage,
 } from './quick';
+import { useSaveHomePrefs, useSetMenuHidden, useToggleFavorite } from './quickSave';
 
 const CATEGORY_LABEL: Record<string, string> = {
   team: 'Team',

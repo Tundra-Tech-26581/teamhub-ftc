@@ -25,26 +25,20 @@ import {
   awardLabel,
   getQuickStats,
   getStateRank,
-  isModuleEnabled,
+  hasSlot,
   ordinal,
+  Slot,
   runtime,
   useFtcTeam,
   useFtcTeamEvents,
   useMe,
   useSeason,
-  useSupabase,
   useViewableTeams,
 } from '@teamhub/sdk';
 import { summarizeSeason } from './seasonSummary';
-import {
-  clearRecent,
-  favoritesOf,
-  quickOf,
-  quickPages,
-  useRecent,
-  useSaveHomePrefs,
-  type QuickPage,
-} from './quick';
+import { favoritesOf, quickOf, quickPages, type QuickPage } from './quick';
+import { clearRecent, useRecent } from './recent';
+import { useSaveHomePrefs } from './quickSave';
 
 // ── Favorites ───────────────────────────────────────────────────────────────
 
@@ -333,37 +327,10 @@ export const STATS: { id: string; label: string }[] = [
 ];
 export const STATS_DEFAULT = ['league', 'state', 'world', 'record', 'opr', 'latest', 'awards'];
 
-interface LeagueRank {
-  rank: number;
-  source: 'scoreboard' | 'first';
-  region: string | null;
-  league: string | null;
-}
-
-/**
- * League rank from Scouting's league sync (FIRST's published rankings, or the scoreboard rank typed in today), when the
- * Scouting tab is on and FIRST's API is connected there. Null otherwise.
- */
-function useLeagueRank(team: number | null | undefined) {
-  const sb = useSupabase();
-  return useQuery({
-    queryKey: ['scouting', 'league-rank', team],
-    enabled: !!team && isModuleEnabled('scouting'),
-    staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await sb.rpc('sct_league_rank', { p_team: team });
-      if (error) return null;
-      return ((data ?? []) as LeagueRank[])[0] ?? null;
-    },
-  });
-}
-
-/** FTCScout's region code for a team, e.g. "USAK" (from the league sync, or the team's state on FTCScout). */
+/** FTCScout's region code for a US team, e.g. "USAK", from the team's state on FTCScout. */
 function regionOf(
-  league: LeagueRank | null | undefined,
   team: { location: { state: string | null; country: string | null } | null } | null | undefined,
 ) {
-  if (league?.region) return league.region;
   const loc = team?.location;
   if (loc?.state && /^(USA?|United States)$/i.test(loc.country ?? '')) return `US${loc.state}`;
   return null;
@@ -393,8 +360,7 @@ export function SeasonStatsCard({ teamId }: { teamId: string | null }) {
     STATS.some((x) => x.id === id),
   );
   const ftcTeam = useFtcTeam(team?.number);
-  const league = useLeagueRank(show.includes('league') || show.includes('state') ? team?.number : null);
-  const region = regionOf(league.data, ftcTeam.data);
+  const region = regionOf(ftcTeam.data);
   const state = useQuery({
     queryKey: ['ftcscout', 'state-rank', team?.number, season, region],
     enabled: !!team?.number && !!region && show.includes('state'),
@@ -410,21 +376,11 @@ export function SeasonStatsCard({ teamId }: { teamId: string | null }) {
     if (!s) return null;
     switch (id) {
       case 'league':
-        return (
-          <StatTile
-            key={id}
-            label="League rank"
-            value={league.data ? ordinal(league.data.rank) : '–'}
-            hint={
-              league.data
-                ? league.data.source === 'scoreboard'
-                  ? "From today's scoreboard"
-                  : `${league.data.league ?? 'League'} · from FIRST`
-                : isModuleEnabled('scouting')
-                  ? 'Not published yet'
-                  : 'Needs the Scouting tab'
-            }
-          />
+        // The Scouting tab draws this tile (it has the league rankings); without it, say what's needed.
+        return hasSlot('core.home.league-rank') ? (
+          <Slot key={id} name="core.home.league-rank" props={{ teamNumber: team.number! }} />
+        ) : (
+          <StatTile key={id} label="League rank" value="–" hint="Needs the Scouting tab" />
         );
       case 'state':
         return (

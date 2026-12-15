@@ -1,7 +1,6 @@
 import { lazy, useSyncExternalStore } from 'react';
 import { MessagesSquare, Plus } from 'lucide-react';
 import { defineClient, useMe, usePageVisible, useRows } from '@teamhub/sdk';
-import { plainChat } from './ui/format';
 
 /** Fired by the Chat tab when a channel is marked as read, so the sidebar badge updates at once. */
 export const SEEN_EVENT = 'teamhub-chat-seen';
@@ -98,6 +97,8 @@ export default defineClient('teamhub-module:chat', {
           for (const p of (people ?? []) as { id: string; display_name: string }[])
             names.set(p.id, p.display_name);
         }
+        // The formatting code loads only when a message is looked up (it isn't part of every page).
+        const { plainChat } = await import('./ui/format');
         const title = data.deleted_at
           ? 'Deleted message'
           : plainChat(data.body, 80, (id) => names.get(id)) || 'Picture';
@@ -113,6 +114,7 @@ export default defineClient('teamhub-module:chat', {
       .ilike('body', `%${q}%`)
       .order('created_at', { ascending: false })
       .limit(5);
+    const { plainChat } = await import('./ui/format');
     return (data ?? []).map((m) => ({
       id: m.id,
       title: plainChat(m.body, 80) || 'Picture',

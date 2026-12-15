@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Button, Checkbox, Dialog, IconButton } from '@teamhub/ui';
-import { BOARD_DEFAULT, boardCards } from './Board';
+import { BOARD_DEFAULT, boardCards, currentCardKeys } from './Board';
 
 export function BoardCardsDialog({
   cards,
@@ -15,7 +15,7 @@ export function BoardCardsDialog({
 }) {
   const all = boardCards();
   const known = new Set(all.map((c) => c.key));
-  const [on, setOn] = useState(() => cards.filter((k) => known.has(k)));
+  const [on, setOn] = useState(() => currentCardKeys(cards).filter((k) => known.has(k)));
   // Picked cards first, in their order; then the rest.
   const list = [...on.map((k) => all.find((c) => c.key === k)!), ...all.filter((c) => !on.includes(c.key))];
   const move = (k: string, d: -1 | 1) => {

@@ -5,6 +5,8 @@ import { defineClient } from '@teamhub/sdk';
 export default defineClient('teamhub-module:scouting', {
   icon: ScanSearch,
   Routes: lazy(() => import('./ui/Routes')),
+  // Tundra Tech customization: the league rank tile on Home's Season standings card.
+  slots: { 'core.home.league-rank': lazy(() => import('./widgets/LeagueRankTile')) },
   quickActions: [{ id: 'scout', label: 'Scout a match', icon: ScanSearch, perm: 'scouting.scout', href: '/scouting', keywords: 'scouting match pit pick list' }],
   // Sent by the every-minute job for our own teams' matches (minutes set in the setup wizard).
   notifications: {

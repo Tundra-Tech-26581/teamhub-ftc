@@ -40,8 +40,6 @@ alter table chat_typing enable row level security;
 alter table chat_notify enable row level security;
 -- chat_viewing has no policies: only chat_set_viewing and the notification trigger use it.
 alter table chat_viewing enable row level security;
-alter table chat_voice_presence enable row level security;
-alter table chat_voice_log enable row level security;
 
 -- Voice calls rule from the tab's settings (see chat_voice_ticket and the voice server function).
 create or replace function chat_voice_rule() returns text
@@ -50,8 +48,15 @@ language sql immutable set search_path = public as $$
 $$;
 
 -- Voice: everyone in the team sees who is in a call and the record of calls. Only the voice server function writes.
-create policy chat_voice_presence_read on chat_voice_presence for select to authenticated using (teamhub_in_team(team_id));
-create policy chat_voice_log_read on chat_voice_log for select to authenticated using (teamhub_in_team(team_id));
+-- (Guarded so a database still on the version before voice, 008, can be planned.)
+do $$
+begin
+  if to_regclass('public.chat_voice_presence') is null then return; end if;
+  alter table chat_voice_presence enable row level security;
+  alter table chat_voice_log enable row level security;
+  create policy chat_voice_presence_read on chat_voice_presence for select to authenticated using (teamhub_in_team(team_id));
+  create policy chat_voice_log_read on chat_voice_log for select to authenticated using (teamhub_in_team(team_id));
+end $$;
 
 -- Channels: everyone in the team sees every channel (there are no private channels).
 create policy chat_channels_read on chat_channels for select to authenticated using (teamhub_in_team(team_id));
@@ -130,4 +135,8 @@ revoke execute on function chat_delete_message(uuid), chat_set_pinned(uuid, bool
   chat_resolve_report(uuid), chat_mute(uuid, uuid, int, text), chat_unmute(uuid, uuid) from public, anon;
 revoke execute on function chat_set_viewing(uuid), chat_mark_read(uuid) from public, anon;
 revoke execute on function chat_skip_if_viewing() from public, anon, authenticated;
-revoke execute on function chat_is_adult(uuid), chat_voice_ticket(uuid) from public, anon;
+do $$
+begin
+  if to_regclass('public.chat_voice_presence') is null then return; end if; -- voice (008) not applied yet
+  revoke execute on function chat_is_adult(uuid), chat_voice_ticket(uuid) from public, anon;
+end $$;

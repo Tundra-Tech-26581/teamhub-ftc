@@ -5,6 +5,8 @@ import { defineClient } from '@teamhub/sdk';
 export default defineClient('teamhub-module:repairs', {
   icon: Wrench,
   Routes: lazy(() => import('./ui/Routes')),
+  // Tundra Tech customization: open repairs card.
+  widgets: [{ id: 'open', title: 'Open repairs', component: lazy(() => import('./widgets/OpenRepairs')) }],
   quickActions: [{ id: 'report', label: 'Report a breakage', hint: 'Log what broke and why', icon: Wrench, perm: 'repairs.report', href: '/repairs?new=1', keywords: 'broke broken issue repair', newMenuFor: ['tasks'] }],
   entities: {
     issue: {

@@ -5,7 +5,10 @@ import { defineClient } from '@teamhub/sdk';
 export default defineClient('teamhub-module:tasks', {
   icon: SquareCheckBig,
   Routes: lazy(() => import('./ui/Routes')),
-  widgets: [{ id: 'my-tasks', title: 'Your tasks', priority: 'today', component: lazy(() => import('./widgets/MyTasks')) }],
+  widgets: [
+    { id: 'my-tasks', title: 'Your tasks', priority: 'today', component: lazy(() => import('./widgets/MyTasks')) },
+    { id: 'in-progress', title: 'Team tasks in progress', component: lazy(() => import('./widgets/InProgress')) },
+  ],
   quickActions: [{ id: 'new', label: 'New task', icon: SquarePlus, perm: 'tasks.create', href: '/tasks?new=1', keywords: 'todo assign work' }],
   profileSections: [{ id: 'tasks', title: 'Tasks', component: lazy(() => import('./ui/ProfileSection')) }],
   notifications: {

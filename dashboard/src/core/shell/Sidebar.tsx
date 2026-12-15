@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink, useLocation, useNavigate } from 'react-router';
-import { Check, ChevronsUpDown, Compass, ExternalLink, Home as HomeIcon, Link2, LogOut, Maximize, EyeOff, QrCode, SlidersHorizontal, MessagesSquare, Minimize, Monitor, Moon, Search, Settings, Shield, Sun, User, Users } from 'lucide-react';
+import { Check, ChevronsUpDown, Compass, ExternalLink, Home as HomeIcon, Link2, LogOut, Maximize, QrCode, SlidersHorizontal, MessagesSquare, Monitor, Moon, Search, Settings, Shield, Sun, User, Users } from 'lucide-react';
 import { Avatar, Kbd, Menu, ModKey, SidebarItem, SidebarSection, TeamDot, cn, useMediaQuery, safeHref } from '@teamhub/ui';
 import { canWith, isMultiTeam, runtime, setTeamScope, useCan, useToolLink, useMe, useSession, useSignedUrls, useSupabase, useTeamScope, useAllTeamsLabel, useViewableTeams, type LoadedModule } from '@teamhub/sdk';
 import { nav } from '../../generated/nav';
@@ -111,7 +111,7 @@ export function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSe
           </SidebarSection>
         )}
         <div className="px-2 pt-1">
-          <SidebarItem icon={hiddenMods.length ? <EyeOff /> : <SlidersHorizontal />} label="Customize menu" onClick={() => setEditMenu(true)} />
+          <SidebarItem icon={<SlidersHorizontal />} label="Customize menu" onClick={() => setEditMenu(true)} />
         </div>
         {editMenu && (
           <Suspense fallback={null}>
@@ -218,7 +218,7 @@ function UserMenu() {
         { label: 'Light', icon: pref === 'light' ? <Check /> : <Sun />, onSelect: () => setPref('light'), separatorBefore: true },
         { label: 'Dark', icon: pref === 'dark' ? <Check /> : <Moon />, onSelect: () => setPref('dark') },
         { label: 'System', icon: pref === 'system' ? <Check /> : <Monitor />, onSelect: () => setPref('system') },
-        canFullscreen() && { label: fs.full ? 'Leave full screen' : 'Full screen', icon: fs.full ? <Minimize /> : <Maximize />, onSelect: toggleFullscreen, separatorBefore: true },
+        canFullscreen() && { label: fs.full ? 'Leave full screen' : 'Full screen', icon: <Maximize />, onSelect: toggleFullscreen, separatorBefore: true },
         canFullscreen() && { label: 'Always full screen on this device', hint: 'Hides the browser bar after your first tap', icon: fs.auto ? <Check /> : <span />, onSelect: () => setAutoFullscreen(!fs.auto) },
         { label: 'QR sign for this page', hint: 'Print it for a station in the shop', icon: <QrCode />, onSelect: () => setSign(true), separatorBefore: true },
         { label: 'Sign out', icon: <LogOut />, onSelect: signOut, separatorBefore: true },

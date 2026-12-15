@@ -25,6 +25,6 @@ export default defineModule({
   entities: ['run'],
   buckets: [],
   toolLinkSlots: [],
-  widgets: [],
+  widgets: [{ id: 'week', title: "This week's practice", defaultFor: [] }],
   exportTables: ['drv_fields', 'drv_runs', 'drv_rulesets', 'drv_ruleset_history', 'drv_matches'],
 });

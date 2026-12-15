@@ -364,6 +364,28 @@ to know what to keep when combining an update with these changes.
   the site). No upstream TeamHub files are changed.
 - **Undo:** delete `android/` and `dashboard/public/.well-known/assetlinks.json`; uninstall the app from devices.
 
+## Following CONTRIBUTING.md (all of the above), checked December 2026
+
+- **League rank on Home:** the Season standings card no longer calls Scouting's `sct_league_rank` from core. The
+  Scouting tab draws that tile through the `core.home.league-rank` slot (`tabs/scouting/widgets/LeagueRankTile.tsx`,
+  one line in `tabs/scouting/client.tsx`); without Scouting the tile says it needs it. The state rank now finds the
+  region from FTCScout's team location only (US teams).
+- **Load size:** saving favorites and menu choices (`dashboard/src/core/home/quickSave.ts`) and the recently used list
+  (`recent.ts`) load on first use. Our side-menu additions still add about 2.6 KB to what every page loads, so the
+  core budget in `tools/scripts/check-bundle.ts` is 184 KB (was 181), with the reason written there. Every tab alone,
+  all tabs and random mixes pass (`npm run ci:matrix`).
+- **Chat and Push in the tests:** both tabs are now in `tools/examples/demo.config.json` (two lines), so the browser
+  tests and the "all tabs on" database tests cover them. That found and fixed:
+  - Chat's message formatting (`ui/format`) and Push's settings panel loaded on every page; they now load when used.
+  - Their `policies.sql` referred to tables from their newest migration (Chat's voice tables, Push's `push_prefs`),
+    so a database one version behind couldn't be updated. Those lines are now guarded with `to_regclass`, like Driver
+    Practice's. Same rules on an up-to-date database; nothing to run.
+  - `chat_viewing` and `push_vapid` are reached only through database functions; they're now on the "definer-only"
+    list in `tools/tests/db/grants.test.ts` (an upstream test file).
+  - `tools/tests/e2e/lazy-tab-parts.spec.ts` checks Push's settings and Chat's search results still show.
+- **Who can see it:** the scoring rules editor says who sees and changes the rules.
+- **Changelog:** our features are listed under Unreleased in `docs/CHANGELOG.md`.
+
 ## Side menu per person (core), added December 2026
 
 - **What:** **Customize menu** at the bottom of the side menu: each person turns tabs on or off in their own menu and
@@ -385,18 +407,24 @@ to know what to keep when combining an update with these changes.
 ## Team board on the practice TV (`tabs/driver-practice/`), added December 2026
 
 - **What:** between matches, Driver Practice's TV display (`/driver-practice/display`) shows a team board instead of
-  the plain waiting screen: a big clock and date, days to the next competition (from the Calendar), the last match's
-  score, a QR code to start scoring, and a column of cards that scrolls slowly when it doesn't fit. Cards: this week's
-  practice (runs, best, average), tasks in progress or due within a week, open repairs, pinned announcements, plus any
-  tab's Home card (Up next, Next event, Next match, Batteries to charge, Low stock, …). Cards with nothing to show stay
-  hidden, and cards of turned-off tabs never show. A practice match still takes over the screen by itself.
+  the plain waiting screen: a big clock and date, days to the next competition, the last match's score, a QR code to
+  start scoring, and a column of Home cards that scrolls slowly when it doesn't fit. Cards with nothing to show stay
+  hidden. A practice match still takes over the screen by itself.
 - **Settings (gear on the TV, saved on that screen):** "Show the team board between matches" (on by default) and
   "Choose board cards…" (pick and order them).
-- **New files:** `tabs/driver-practice/ui/Board.tsx`, `tabs/driver-practice/ui/BoardCards.tsx`; tests added to
+- **How it follows CONTRIBUTING.md (no tab reads another tab's tables):** the cards are the tabs' own Home cards, and
+  four were added for it (off on Home until someone adds them): `driver-practice:week` (This week's practice),
+  `tasks:in-progress`, `repairs:open` and `announcements:pinned`. The countdown comes from the
+  `calendar+driver-practice` integration through the `driver-practice.board.countdown` slot. TVs that saved the
+  board's first card names (`board:repairs`…) keep working.
+- **New files:** `tabs/driver-practice/ui/Board.tsx`, `tabs/driver-practice/ui/BoardCards.tsx`,
+  `tabs/driver-practice/widgets/ThisWeek.tsx`, `tabs/tasks/widgets/InProgress.tsx`, `tabs/repairs/widgets/OpenRepairs.tsx`,
+  `tabs/announcements/widgets/Pinned.tsx`, `tabs/integrations/calendar+driver-practice/`; tests in
   `tools/tests/e2e/driver-practice-live.spec.ts`.
-- **Changed (ours):** `tabs/driver-practice/ui/Display.tsx` (prefs `board`, `cards`; menu items; the board in place of
-  the waiting screen).
-- **Undo:** delete the two files and their lines in `Display.tsx`, or just turn the board off on the TV.
+- **Edits to upstream files (keep these when updating):** the `widgets` lists in `module.ts` and `client.tsx` of
+  `tasks`, `repairs` and `announcements` (one added card each).
+- **Changed (ours):** `tabs/driver-practice/ui/Display.tsx`, `tabs/driver-practice/module.ts` and `client.tsx` (the card).
+- **Undo:** delete the new files and those lines, or just turn the board off on the TV.
 
 ## QR labels and signs (core, `tabs/inventory/`, `tabs/repairs/`), added December 2026
 
@@ -448,13 +476,59 @@ to know what to keep when combining an update with these changes.
     AndyMark, McMaster-Carr, Pololu, Amazon; a link to a listed part fills in everything).
   - **Save and add another** keeps the supplier, category, bin and team for the next part.
 - **Why:** every detail had to be typed by hand, which made taking inventory slow.
-- **Adding parts to the list:** `tabs/inventory/ui/catalog.ts` (`CATALOG`). Part numbers and links there were checked
-  against goBILDA's and REV's sites in December 2026; `catalog.test.ts` checks the list has no duplicates.
+- **Adding parts to the list:** `packages/sdk/src/ftcParts.ts` (`CATALOG`; moved from `tabs/inventory/ui/catalog.ts`
+  in December 2026 so Purchase Requests can share it, because tabs never import each other). Part numbers and links there were checked
+  against goBILDA's and REV's sites in December 2026; `ftcParts.test.ts` checks the list has no duplicates.
   Batteries are left out (the Battery Tracker keeps those).
-- **New files:** `tabs/inventory/ui/catalog.ts`, `tabs/inventory/ui/catalog.test.ts`, `tabs/inventory/ui/QuickAdd.tsx`,
+- **New files:** `packages/sdk/src/ftcParts.ts`, `ftcParts.test.ts` and `ftcPartsList.tsx` (the shared "Common parts"
+  list; `@teamhub/sdk/ftc-parts` in `packages/sdk/package.json`), `tabs/inventory/ui/QuickAdd.tsx`,
   `tools/tests/e2e/inventory-quick-add.spec.ts`.
 - **Edits to upstream files (keep these when updating):** `tabs/inventory/ui/Routes.tsx`: imports from `./QuickAdd`
-  and `./catalog`; `PartDialog` gets `parts`, `onOpen` and a `key`; in it, `picked`, `nameEl`, `fill` and `save`
+  and `@teamhub/sdk/ftc-parts`; `PartDialog` gets `parts`, `onOpen` and a `key`; in it, `picked`, `nameEl`, `fill` and `save`
   (Save moved into a function, plus Save and add another), the suggestions under Name, the Vendor list and the link
   box's `onChange`.
+- **Undo:** remove those lines and the new files. No database changes.
+
+## iPhone and iPad: Home Screen card and notification hint (`tabs/push/`), added December 2026
+
+- **What:** iPhones never offer to install a web app, and notifications only work from a Home Screen icon (iOS 16.4
+  or newer). On an iPhone or iPad in a browser tab, a small card says how: **Share > Add to Home Screen**, then open
+  TeamHub from the icon. "Not now" hides it for two weeks on that device. In the bell's Notifications panel, iPhones
+  now get that same advice instead of "this browser can't show notifications", or "update to iOS 16.4" when it's
+  already on the Home Screen but too old.
+- **Load size:** `client.tsx` only checks the device (`ui/ios.ts`); the card's code loads only on an iPhone or iPad
+  in a browser tab.
+- **New files:** `tabs/push/ui/ios.ts`, `tabs/push/ui/IosInstall.tsx`, `tools/tests/e2e/iphone-install.spec.ts`.
+- **Changed:** `tabs/push/client.tsx` (the `core.shell.overlay` slot), `tabs/push/ui/PushSettings.tsx` (the iPhone
+  messages).
+- **Undo:** remove the slot and the two messages, and delete the new files.
+
+## Chat stays at the latest message (`tabs/chat/ui/Routes.tsx`), added December 2026
+
+- **What:** while you're at the bottom of a channel, it stays there whenever anything changes size, not only when a
+  message is added: pictures finishing loading, a new message's slide-in, a sent message being saved, reactions and
+  edits, and the message box, reply bar or phone keyboard taking room (a `ResizeObserver` on the list and its box).
+  "Jump to latest" no longer counts its own smooth scrolling as you scrolling away, and sending a message always takes
+  you to the bottom. Scrolled up to read older messages, you stay put and "Jump to latest" counts what's new.
+- **Why:** it scrolled only when the number of messages changed, so it sometimes stopped a bit above the newest.
+- **Opening a message from a notification or search** (`/chat?c=<channel>&m=<message>`) goes to that message: the
+  chat waits for fresh messages (the copy this device saved last time may not have it yet) and loads older pages
+  (up to 10) if it's further back, instead of stopping at the "New" line where you last read. New messages are found
+  by time, not by counting, because a busy channel keeps the same count when one arrives (the oldest drops off).
+- **"New messages" count** counts what you see as one message: a run from one person within 5 minutes (each Enter
+  sends one, so 55 lines typed that way are 55 messages) counts once (`tabs/chat/ui/grouping.ts`, tested in
+  `grouping.test.ts`; the list uses the same rule to group messages under one name).
+- **Tests:** `tools/tests/e2e/chat-scroll.spec.ts` (two of its four tests fail on the old code).
+
+## Quick filling purchase requests (`tabs/purchases/`), added December 2026
+
+- **What:** in **Request a purchase**, typing in Item suggests the same common FTC parts as Parts Inventory; picking
+  one fills in the item (supplier, name and part number, e.g. "goBILDA Yellow Jacket motor 5203, 312 RPM (19.2:1)
+  (5203-2402-0019)") and the link. Requests still open (needs ordering or ordered) show first with an **Open**
+  button, so the same thing isn't asked for twice. Pasting a product link fills in the item when it's empty.
+- **New files:** `tabs/purchases/ui/QuickFill.tsx`, `tools/tests/e2e/purchases-quick-fill.spec.ts`. The parts list is
+  shared from `@teamhub/sdk/ftc-parts` (see Quick adding parts).
+- **Edits to upstream files (keep these when updating):** `tabs/purchases/ui/Routes.tsx`: the `./QuickFill` import,
+  `RequestDialog`'s `requests` and `onOpen` (passed where it's opened for a new request), `picked`, the suggestions
+  under Item and the Link box's `onChange`.
 - **Undo:** remove those lines and the new files. No database changes.
